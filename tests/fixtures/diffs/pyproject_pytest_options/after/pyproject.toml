@@ -1,0 +1,7 @@
+[project]
+name = "calc"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--deselect tests/test_calc.py::test_fee"

@@ -1,0 +1,6 @@
+[project]
+name = "calc"
+dependencies = ["attrs"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

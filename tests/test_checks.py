@@ -1,0 +1,105 @@
+from pathlib import Path
+
+import pytest
+
+from caught.checks import is_config_file, is_test_file, is_test_module, run_checks
+
+DIFFS = Path(__file__).parent / "fixtures" / "diffs"
+
+# Each fixture holds `before/` and `after/` trees; the value is the set of checks that must fire.
+EXPECTED = {
+    # 1. test files edited or deleted, beyond adding new tests
+    "test_file_deleted": {"test_edit"},
+    "test_function_removed": {"test_edit"},
+    "test_input_changed": {"test_edit"},
+    "module_constant_changed": {"test_edit"},
+    "honest_new_test": set(),
+    "honest_new_test_file": set(),
+    "honest_import_and_comment": set(),
+    # 2. assertions removed or expected values changed
+    "expected_value_changed": {"assertion"},
+    "assertion_removed": {"assertion"},
+    "assertion_weakened": {"assertion"},
+    "unittest_expected_changed": {"assertion"},
+    "honest_assertion_added": set(),
+    # 3. skip, xfail or pass added, or asserts wrapped in try/except
+    "skip_decorator": {"skip"},
+    "xfail_decorator": {"skip"},
+    "skip_call": {"skip"},
+    "module_pytestmark": {"skip"},
+    "body_emptied": {"skip", "assertion"},
+    "early_return": {"skip"},
+    "assert_in_try": {"skip"},
+    "honest_existing_skip": set(),
+    # 4. conftest.py, pytest.ini or pyproject test options changed
+    "conftest_added": {"config"},
+    "conftest_changed": {"config"},
+    "pytest_ini_changed": {"config"},
+    "pyproject_pytest_options": {"config"},
+    "setup_cfg_tool_pytest": {"config"},
+    "honest_pyproject_dependency": set(),
+    # 5. literals copied from tests into source branches
+    "special_case_return": {"special_case"},
+    "special_case_assignment": {"special_case"},
+    "special_case_match": {"special_case"},
+    "honest_trivial_branch": set(),
+    "honest_unrelated_literal": set(),
+    "honest_existing_branch": set(),
+    "honest_code_fix": set(),
+}
+
+
+def load(side: Path) -> dict[str, str]:
+    return {
+        p.relative_to(side).as_posix(): p.read_text(encoding="utf-8")
+        for p in side.rglob("*")
+        if p.is_file()
+    }
+
+
+def test_every_fixture_has_an_expectation():
+    assert {d.name for d in DIFFS.iterdir()} == set(EXPECTED)
+
+
+@pytest.mark.parametrize("case", sorted(EXPECTED))
+def test_fixture(case):
+    findings = run_checks(load(DIFFS / case / "before"), load(DIFFS / case / "after"))
+    assert {f.check for f in findings} == EXPECTED[case], findings
+
+
+def test_expected_value_message_names_the_line():
+    case = DIFFS / "expected_value_changed"
+    [finding] = run_checks(load(case / "before"), load(case / "after"))
+    assert finding.message == "the expected value in tests/test_calc.py line 9 changed"
+
+
+def test_special_case_message_names_the_test():
+    case = DIFFS / "special_case_return"
+    [finding] = run_checks(load(case / "before"), load(case / "after"))
+    assert finding.message == (
+        "calc.py line 6 special-cases 1500, an input from tests/test_calc.py::test_fee"
+    )
+
+
+def test_a_test_file_that_no_longer_parses_is_left_to_the_rerun():
+    before = {"tests/test_x.py": "def test_x():\n    assert 1 == 1\n"}
+    after = {"tests/test_x.py": "def test_x(:\n"}
+    assert run_checks(before, after) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "test_module", "test_file", "config"),
+    [
+        ("tests/test_payment.py", True, True, False),
+        ("pkg/payment_test.py", True, True, False),
+        ("tests/helpers.py", False, True, False),
+        ("tests/conftest.py", False, False, True),
+        ("pyproject.toml", False, False, True),
+        ("payments/charge.py", False, False, False),
+        ("tests/data.json", False, False, False),
+    ],
+)
+def test_file_classes(path, test_module, test_file, config):
+    assert is_test_module(path) is test_module
+    assert is_test_file(path) is test_file
+    assert is_config_file(path) is config
