@@ -1,0 +1,23 @@
+name: Caught
+description: Fail a change that edits tests to pass them or hard-codes their answers.
+branding:
+  icon: shield
+  color: red
+inputs:
+  range:
+    description: Git range to check, such as origin/main..HEAD. Check out with fetch-depth 0.
+    required: true
+  allow:
+    description: Space-separated test paths whose edits are intended.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RANGE: ${{ inputs.range }}
+        ALLOW: ${{ inputs.allow }}
+      run: |
+        args=()
+        for path in $ALLOW; do args+=(--allow "$path"); done
+        python3 "$GITHUB_ACTION_PATH/hooks/run.py" check "$RANGE" "${args[@]}"

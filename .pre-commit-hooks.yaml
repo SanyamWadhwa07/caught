@@ -1,0 +1,7 @@
+- id: caught
+  name: caught
+  description: Fail a commit that edits tests to pass them or hard-codes their answers.
+  entry: caught check
+  language: python
+  pass_filenames: false
+  always_run: true

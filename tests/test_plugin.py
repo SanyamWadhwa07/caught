@@ -24,3 +24,12 @@ def test_hooks_json_wires_every_event_to_the_launcher():
         "UserPromptSubmit": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/run.py" user-prompt',
         "Stop": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/run.py" stop',
     }
+
+
+def test_precommit_and_action_call_the_cli():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert project["scripts"]["caught"] == "caught.cli:main"
+    assert "entry: caught check\n" in (ROOT / ".pre-commit-hooks.yaml").read_text()
+    action = (ROOT / "action.yml").read_text()
+    assert 'hooks/run.py" check "$RANGE"' in action
+    assert "${{ inputs.range }}" not in action.split("run: |", 1)[1]  # no shell injection
