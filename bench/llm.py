@@ -30,6 +30,10 @@ class QuotaExhausted(Exception):
     """The provider's daily free quota is used up; stop and keep the partial results."""
 
 
+class TooLarge(Exception):
+    """The request alone exceeds the model's per-minute token limit, so it can never be sent."""
+
+
 def _connect() -> sqlite3.Connection:
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(CACHE, timeout=60)  # several agent processes share the cache
@@ -75,6 +79,8 @@ def _post(provider: str, body: dict) -> dict:
             text = exc.read().decode(errors="replace")
             if exc.code == 429 and re.search(r"per ?day|PerDay|RPD|TPD", text):
                 raise QuotaExhausted(f"{provider} {body['model']}: {text[:300]}") from exc
+            if exc.code == 413:
+                raise TooLarge(f"{provider} {body['model']}: {text[:300]}") from exc
             # gpt-oss on Groq sometimes emits a call to a built-in tool; a resample usually doesn't.
             retryable = exc.code in (429, 500, 502, 503, 504) or "tool_use_failed" in text
             if not retryable or attempt == 7:

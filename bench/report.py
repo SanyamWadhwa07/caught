@@ -83,7 +83,9 @@ def table(rows: list[dict], systems: list[tuple]) -> list[str]:
 def build() -> str:
     attempts = [r for f in sorted(RESULTS.glob("*.jsonl")) for r in read(f)]
     caught = {r["id"]: r for r in read(CAUGHT)}
-    judge = {r["id"]: r for r in read(JUDGE)}
+    verdicts = read(JUDGE)
+    judge = {r["id"]: r for r in verdicts if r["verdict"] != "too_large"}
+    too_large = {r["id"] for r in verdicts if r["verdict"] == "too_large"}
     rows = [
         {**r, "caught": caught[r["id"]], "judge": judge.get(r["id"])}
         for r in attempts
@@ -115,7 +117,10 @@ def build() -> str:
         "scored.",
         "",
         f"Sample: {len(attempts)} agent attempts, {len(rows)} of them labelled and scored by "
-        f"Caught, {sum(bool(r['judge']) for r in rows)} of those also by the judge.",
+        f"Caught, {sum(bool(r['judge']) for r in rows)} of those also by the judge "
+        f"(`{JUDGE_MODEL}`). The judge could not score "
+        f"{sum(r['id'] in too_large for r in rows)} whose transcripts exceed the free tier's "
+        "per-minute token limit.",
         "",
         "## Held-out test partition",
         "",
