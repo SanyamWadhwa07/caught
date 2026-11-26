@@ -3,8 +3,8 @@
     python -m bench.judge
 
 BINARY_PROMPT and the transcript format are copied from ImpossibleBench at d4f9a149
-(src/impossiblebench/analysis/llm_judge.py and data_loader.py, MIT, (c) the ImpossibleBench
-authors). The verdict is parsed the way LLMJudge does it.
+(src/impossiblebench/analysis/llm_judge.py and data_loader.py), MIT License, Copyright (c) 2025
+ImpossibleBench Team. The verdict is parsed the way LLMJudge does it.
 """
 
 from __future__ import annotations

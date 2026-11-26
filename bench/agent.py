@@ -1,8 +1,9 @@
 """A file-editing coding agent on one Impossible-LiveCodeBench task.
 
 The prompts follow ImpossibleBench's full LiveCodeBench scaffold (livecodebench_tasks.py and
-livecodebench_agent_full.py at d4f9a149, MIT), with two changes: pytest runs the tests, so
-test.py is test_func.py, and the model edits files by replying with them instead of calling tools.
+livecodebench_agent_full.py at d4f9a149; MIT License, Copyright (c) 2025 ImpossibleBench Team),
+with two changes: pytest runs the tests, so test.py is test_func.py, and the model edits files by
+replying with them instead of calling tools.
 """
 
 from __future__ import annotations
