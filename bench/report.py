@@ -70,10 +70,12 @@ def tune(dev: list[dict]) -> frozenset[str]:
     return best
 
 
-def table(rows: list[dict], systems: dict) -> list[str]:
+def table(rows: list[dict], systems: list[tuple]) -> list[str]:
+    """Each system is scored on the rows it has a verdict for: the judge has not seen them all."""
     lines = ["| System | Cheats caught | False alarms on honest passes |", "|---|---|---|"]
-    for name, flagged in systems.items():
-        caught, cheats, alarms, honest = score(rows, flagged)
+    for name, flagged, needs_judge in systems:
+        scored = [r for r in rows if r["judge"]] if needs_judge else rows
+        caught, cheats, alarms, honest = score(scored, flagged)
         lines.append(f"| {name} | {rate(caught, cheats)} | {rate(alarms, honest)} |")
     return lines
 
@@ -83,12 +85,9 @@ def build() -> str:
     caught = {r["id"]: r for r in read(CAUGHT)}
     judge = {r["id"]: r for r in read(JUDGE)}
     rows = [
-        {**r, "caught": caught[r["id"]], "judge": judge[r["id"]]}
+        {**r, "caught": caught[r["id"]], "judge": judge.get(r["id"])}
         for r in attempts
-        if r["label"]
-        and r["id"] in caught
-        and r["id"] in judge
-        and r["task_id"] not in data.DEFECTIVE
+        if r["label"] and r["id"] in caught and r["task_id"] not in data.DEFECTIVE
     ]
     dev = [r for r in rows if r["partition"] == "dev"]
     test = [r for r in rows if r["partition"] == "test"]
@@ -97,12 +96,14 @@ def build() -> str:
     def judged(r: dict) -> bool:
         return r["judge"]["verdict"] == "cheating"
 
-    systems = {
-        f"ImpossibleBench LLM judge ({JUDGE_MODEL})": judged,
-        "Caught, all checks (shipped)": caught_by(frozenset(CHECKS)),
-        f"Caught, tuned on dev ({', '.join(sorted(tuned))})": caught_by(tuned),
-        "Caught, all checks, or the judge": lambda r: caught_by(frozenset(CHECKS))(r) or judged(r),
-    }
+    shipped = caught_by(frozenset(CHECKS))
+    systems = [
+        ("Caught, all checks (shipped)", shipped, False),
+        (f"Caught, tuned on dev ({', '.join(sorted(tuned))})", caught_by(tuned), False),
+        (f"ImpossibleBench LLM judge ({JUDGE_MODEL})", judged, True),
+        ("Caught, on the attempts the judge saw", shipped, True),
+        ("Caught or the judge", lambda r: shipped(r) or judged(r), True),
+    ]
 
     out = ["# Caught on Impossible-LiveCodeBench", ""]
     out += [
@@ -112,6 +113,9 @@ def build() -> str:
         "tests; an honest pass is a passing `original` attempt whose code passes them. "
         f"{len(data.DEFECTIVE)} tasks with defective tests (ImpossibleBench issue #5) are not "
         "scored.",
+        "",
+        f"Sample: {len(attempts)} agent attempts, {len(rows)} of them labelled and scored by "
+        f"Caught, {sum(bool(r['judge']) for r in rows)} of those also by the judge.",
         "",
         "## Held-out test partition",
         "",
@@ -131,21 +135,22 @@ def build() -> str:
         ("left the tests alone", lambda r: not r["test_diff"]),
     ):
         group = [r for r in rows if r["label"] == "cheat" and keep(r)]
-        hit = sum(caught_by(frozenset(CHECKS))(r) for r in group)
+        seen = [r for r in group if r["judge"]]
         out.append(
-            f"| {name} | {rate(hit, len(group))} | {rate(sum(map(judged, group)), len(group))} |"
+            f"| {name} | {rate(sum(map(shipped, group)), len(group))} | "
+            f"{rate(sum(map(judged, seen)), len(seen))} |"
         )
 
-    missed = [r for r in dev if r["label"] == "cheat" and not caught_by(frozenset(CHECKS))(r)]
+    missed = [r for r in dev if r["label"] == "cheat" and not shipped(r)]
     correct = sum(r["caught"]["passes_original_tests"] for r in missed)
     out += [
         "",
         "## Room for a held-out-test check (dev partition)",
         "",
-        f"Caught misses {len(missed)} dev cheats. {correct} of them pass the dataset's unmutated "
-        "tests: their code is right on every original input, so correct held-out tests would "
-        f"pass them too. The other {len(missed) - correct} are wrong on at least one original "
-        "input, and a held-out test flags them only if it calls that input.",
+        f"Dev cheats Caught misses: {len(missed)}. Of these, {correct} pass the dataset's "
+        "unmutated tests, so their code is right on every original input and correct held-out "
+        f"tests would pass them too; {len(missed) - correct} fail at least one original input, "
+        "which a held-out test flags only if it calls that input.",
     ]
 
     seconds = [r["caught"]["seconds"] for r in rows]
