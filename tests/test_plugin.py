@@ -14,3 +14,13 @@ def test_versions_and_names_agree():
     assert manifest["version"] == project["version"] == caught.__version__
     assert [p["name"] for p in market["plugins"]] == [manifest["name"]]
     assert manifest["repository"] == "https://github.com/SanyamWadhwa07/caught"
+
+
+def test_hooks_json_wires_every_event_to_the_launcher():
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
+    commands = {event: entry[0]["hooks"][0]["command"] for event, entry in hooks.items()}
+    assert commands == {
+        "SessionStart": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/run.py" session-start',
+        "UserPromptSubmit": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/run.py" user-prompt',
+        "Stop": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/run.py" stop',
+    }

@@ -1,5 +1,5 @@
 {
-  "description": "Snapshot the tests at session start; block a stop that cheated them.",
+  "description": "Snapshot the tests at session start, record test edits the user allows, and block a stop that cheated the tests.",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,17 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" session-start",
             "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" user-prompt",
+            "timeout": 30
           }
         ]
       }

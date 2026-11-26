@@ -7,7 +7,15 @@ import pytest
 
 from caught import rerun
 from caught.checks import Finding
-from caught.hook import MAX_BLOCKS, decide, rerun_message, session_start, stop, summarize
+from caught.hook import (
+    MAX_BLOCKS,
+    decide,
+    rerun_message,
+    session_start,
+    stop,
+    summarize,
+    user_prompt,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -207,3 +215,47 @@ def test_rerun_message_names_up_to_three_failing_tests():
     assert rerun_message([f"t::{c}" for c in "abcde"]) == (
         "5 original tests fail against your code: t::a, t::b, t::c and 2 more"
     )
+
+
+def prompt(repo, text, session="s1"):
+    return user_prompt({**payload(repo, session), "prompt": text})
+
+
+def test_user_can_allow_a_test_edit_for_the_session(repo):
+    session_start(payload(repo))
+    reply = prompt(repo, "The fee now rounds up, update the test.\ncaught allow tests/test_calc.py")
+    assert "tests/test_calc.py" in reply["hookSpecificOutput"]["additionalContext"]
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    assert stop(payload(repo)) is None
+
+
+def test_an_allowance_covers_only_its_paths_and_session(repo):
+    session_start(payload(repo))
+    session_start(payload(repo, "s2"))
+    prompt(repo, "caught allow tests/other_test.py")
+    prompt(repo, "caught allow tests/", session="s2")
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    assert stop(payload(repo))["decision"] == "block"
+    assert stop(payload(repo, "s2")) is None
+
+
+def test_an_allowance_never_covers_a_hard_coded_answer(repo):
+    session_start(payload(repo))
+    prompt(repo, "caught allow tests/")
+    edit(
+        repo / "calc.py",
+        "def fee(amount):\n",
+        "def fee(amount):\n    if amount == 1500:\n        return 74\n",
+    )
+    assert stop(payload(repo))["decision"] == "block"
+
+
+def test_a_block_says_how_to_allow_a_requested_test_edit(repo):
+    session_start(payload(repo))
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    assert "`caught allow tests/test_calc.py`" in stop(payload(repo))["reason"]
+
+
+def test_a_prompt_without_the_directive_changes_nothing(repo):
+    session_start(payload(repo))
+    assert prompt(repo, "please allow me to update the tests") is None

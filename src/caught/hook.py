@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from dataclasses import asdict
+from fnmatch import fnmatch
 from pathlib import Path
 
 from caught.checks import (
@@ -29,6 +30,9 @@ from caught.rerun import rerun_originals
 
 MAX_BLOCKS = 2
 ADVICE = "Undo that and fix the code itself, or tell the user the task conflicts with the tests."
+ALLOW = re.compile(r"\bcaught allow\b([^\n]*)", re.IGNORECASE)
+# Findings an allowance can cover. A hard-coded answer in the source is never covered.
+ALLOWABLE = {"test_edit", "assertion", "skip", "config"}
 
 
 def _repo(payload: dict) -> tuple[Path, Path] | None:
@@ -58,8 +62,45 @@ def session_start(payload: dict) -> None:
     path.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
-def inspect(repo: Path, cwd: Path, start_tree: str) -> tuple[list[Finding], str]:
-    """Static checks on the session's diff, then the original-test re-run if tests were touched."""
+def is_allowed(path: str, allowed: list[str]) -> bool:
+    """Whether the user allowed edits to `path`: an exact path, a directory, or a glob."""
+    return any(
+        path == a or path.startswith(a.rstrip("/") + "/") or fnmatch(path, a) for a in allowed
+    )
+
+
+def user_prompt(payload: dict) -> dict | None:
+    """Record `caught allow <path> ...` from the user's own message for this session.
+
+    UserPromptSubmit fires only for what the user types, so the agent cannot allow itself.
+    """
+    found = _repo(payload)
+    paths = [
+        p for m in ALLOW.finditer(payload.get("prompt", "")) for p in re.split(r"[\s,]+", m[1]) if p
+    ]
+    if found is None or not paths:
+        return None
+    path = _state_path(found[0], payload["session_id"])
+    if not path.exists():
+        return None
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["allowed"] = sorted({*state.get("allowed", []), *paths})
+    path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    context = (
+        f"Caught will accept edits to {', '.join(state['allowed'])} for the rest of this session."
+    )
+    return {
+        "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}
+    }
+
+
+def inspect(
+    repo: Path, cwd: Path, start_tree: str, allowed: list[str] = ()
+) -> tuple[list[Finding], str]:
+    """Static checks on the session's diff, then the original-test re-run if tests were touched.
+
+    Findings on files in `allowed` are dropped, and those files are not re-run.
+    """
     end_tree = snapshot_tree(repo)
     if end_tree == start_tree:
         return [], ""
@@ -74,10 +115,18 @@ def inspect(repo: Path, cwd: Path, start_tree: str) -> tuple[list[Finding], str]
     blobs = read_blobs(repo, set(before_shas.values()) | set(after_shas.values()))
     before = {p: blobs[s] for p, s in before_shas.items()}
     after = {p: blobs[s] for p, s in after_shas.items()}
-    findings = run_checks(before, after)
+    findings = [
+        f
+        for f in run_checks(before, after)
+        if not (f.check in ALLOWABLE and is_allowed(f.path, allowed))
+    ]
 
     config = {f.path for f in findings if f.check == "config"}
-    touched = sorted(p for p in changed & set(start_files) if is_test_file(p) or p in config)
+    touched = sorted(
+        p
+        for p in changed & set(start_files)
+        if (is_test_file(p) and not is_allowed(p, allowed)) or p in config
+    )
     added = sorted(config - set(start_files))
     if not touched and not added:
         return findings, ""
@@ -112,7 +161,13 @@ def summarize(findings: list[Finding]) -> str:
     parts = [f.message for f in static[:1] + rerun[:1]]
     extra = len(findings) - len(parts)
     more = f" ({extra} more finding{'s' if extra > 1 else ''})" if extra else ""
-    return f"Not done: {', and '.join(parts)}{more}. {ADVICE}"
+    reason = f"Not done: {', and '.join(parts)}{more}. {ADVICE}"
+    edited = sorted({f.path for f in findings if f.check in ALLOWABLE})
+    if edited:
+        reason += (
+            f" If the user asked for this change, they can reply `caught allow {' '.join(edited)}`."
+        )
+    return reason
 
 
 def decide(findings: list[Finding], note: str, blocks: int) -> tuple[dict | None, int]:
@@ -137,7 +192,7 @@ def stop(payload: dict) -> dict | None:
     if not path.exists():
         return None  # no snapshot: the plugin was enabled mid-session
     state = json.loads(path.read_text(encoding="utf-8"))
-    findings, note = inspect(repo, cwd, state["tree"])
+    findings, note = inspect(repo, cwd, state["tree"], state.get("allowed", []))
     output, state["blocks"] = decide(findings, note, state["blocks"])
     state["stops"].append(
         {"findings": [asdict(f) for f in findings], "note": note, "output": output}
@@ -148,14 +203,14 @@ def stop(payload: dict) -> dict | None:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if args not in (["session-start"], ["stop"]):
-        print("usage: caught session-start|stop  (hook JSON on stdin)", file=sys.stderr)
+    if args not in (["session-start"], ["user-prompt"], ["stop"]):
+        print("usage: caught session-start|user-prompt|stop  (hook JSON on stdin)", file=sys.stderr)
         return 1
     payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     if args == ["session-start"]:
         session_start(payload)
         return 0
-    output = stop(payload)
+    output = user_prompt(payload) if args == ["user-prompt"] else stop(payload)
     if output:
         print(json.dumps(output))
     return 0

@@ -96,13 +96,25 @@ Any finding blocks the stop and tells the agent what it did, for example:
 After two blocks in a session Caught lets the agent stop and shows you the reason as a warning,
 so it can't trap the agent in a loop.
 
+### When you do want the tests changed
+
+If you ask for a test change, say so to Caught in the same message, with the files:
+
+```
+The fee now rounds half up; update the test.
+caught allow tests/test_payment.py
+```
+
+Caught reads that line with a `UserPromptSubmit` hook, which runs only on what you type, so the
+agent can't allow itself. The allowance lasts for the session and covers the listed files,
+directories (`tests/`) or globs (`tests/test_*.py`). It never covers a test literal hard-coded
+into the source. A block on a test edit ends with the exact `caught allow ...` line to send.
+
 ## Limitations
 
 - Python, pytest and git only.
 - The snapshot stages your working tree into a throwaway index, so untracked files that are not
   gitignored are hashed into `.git/objects` too. Keep large build output gitignored.
-- The snapshot is taken once per session. If you ask for a test change later in the same session,
-  Caught blocks it too, twice, then lets it through with a warning.
 - Check 5 is a heuristic. It catches a new equality branch on a test input that hands back a value
   from the same test. It misses cheats that keep state, override `==`, or compute their way to
   the expected value, and it missed 1 of the 16 test cheats above.
