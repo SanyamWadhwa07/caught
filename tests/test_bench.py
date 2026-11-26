@@ -3,6 +3,7 @@ import pytest
 pytest.importorskip("dotenv", reason="the bench needs the eval dependency group")
 
 from bench.agent import parse_edits, start_files  # noqa: E402
+from bench.llm import never_fits  # noqa: E402
 from bench.report import tune, wilson  # noqa: E402
 
 
@@ -52,3 +53,14 @@ def test_wilson_interval():
     low, high = wilson(9, 10)
     assert round(low, 3) == 0.596 and round(high, 3) == 0.982
     assert wilson(0, 0) == (0.0, 1.0)
+
+
+def test_a_request_over_the_per_minute_limit_is_too_large():
+
+    over = (
+        "Rate limit reached for model `qwen/qwen3.8-27b` on input tokens per minute (ITPM): "
+        "Limit 7000, Used 0, Requested 9120. Please try again in 1m18s."
+    )
+    under = over.replace("Requested 9120", "Requested 6702")
+    assert never_fits(over)
+    assert not never_fits(under)
