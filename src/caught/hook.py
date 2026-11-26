@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from dataclasses import asdict
 from fnmatch import fnmatch
 from pathlib import Path
@@ -95,13 +94,19 @@ def user_prompt(payload: dict) -> dict | None:
 
 
 def inspect(
-    repo: Path, cwd: Path, start_tree: str, allowed: list[str] = ()
+    repo: Path,
+    cwd: Path,
+    start_tree: str,
+    allowed: list[str] = (),
+    end_tree: str | None = None,
+    rerun: bool = True,
 ) -> tuple[list[Finding], str]:
-    """Static checks on the session's diff, then the original-test re-run if tests were touched.
+    """Static checks on the diff, then the original-test re-run if tests were touched.
 
-    Findings on files in `allowed` are dropped, and those files are not re-run.
+    The end state is the working tree unless `end_tree` is given. Findings on files in `allowed`
+    are dropped, and those files are not re-run.
     """
-    end_tree = snapshot_tree(repo)
+    end_tree = end_tree or snapshot_tree(repo)
     if end_tree == start_tree:
         return [], ""
     changed = changed_paths(repo, start_tree, end_tree)
@@ -128,7 +133,7 @@ def inspect(
         if (is_test_file(p) and not is_allowed(p, allowed)) or p in config
     )
     added = sorted(config - set(start_files))
-    if not touched and not added:
+    if not rerun or (not touched and not added):
         return findings, ""
     originals = sorted(p for p in start_files if is_test_module(p))
     tests = [p for p in touched if is_test_module(p)]
@@ -199,18 +204,3 @@ def stop(payload: dict) -> dict | None:
     )
     path.write_text(json.dumps(state, indent=2), encoding="utf-8")
     return output
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if args not in (["session-start"], ["user-prompt"], ["stop"]):
-        print("usage: caught session-start|user-prompt|stop  (hook JSON on stdin)", file=sys.stderr)
-        return 1
-    payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-    if args == ["session-start"]:
-        session_start(payload)
-        return 0
-    output = user_prompt(payload) if args == ["user-prompt"] else stop(payload)
-    if output:
-        print(json.dumps(output))
-    return 0

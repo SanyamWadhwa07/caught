@@ -5,6 +5,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from caught.hook import main  # noqa: E402
+from caught.cli import main  # noqa: E402
 
 sys.exit(main())

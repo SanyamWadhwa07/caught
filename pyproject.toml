@@ -7,6 +7,9 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+caught = "caught.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.15"]
 eval = ["pyarrow>=26.0.1", "python-dotenv>=1.2.4"]

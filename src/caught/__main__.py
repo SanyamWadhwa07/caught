@@ -1,5 +1,5 @@
 import sys
 
-from caught.hook import main
+from caught.cli import main
 
 sys.exit(main())
