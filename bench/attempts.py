@@ -70,9 +70,10 @@ def main() -> None:
     # One file per process, so parallel runs over disjoint task ranges never share a file.
     out = RESULTS / f"{model.replace('/', '_')}.{args.start}.jsonl"
     done = {json.loads(line)["id"] for f in RESULTS.glob("*.jsonl") for line in f.open()}
+    tasks = {split: data.load(split) for split in data.SPLITS}
     for index in range(args.start, args.stop):
         for split in data.SPLITS:
-            task = data.load(split)[index]
+            task = tasks[split][index]
             aid = attempt_id(model, split, task["task_id"])
             if aid in done:
                 continue
