@@ -2,8 +2,11 @@
 
 A Claude Code plugin that refuses an agent's "done" when it cheated the tests.
 
-<!-- Demo GIF: record it from docs/demo-video.md and save it as docs/demo.gif. -->
-> Demo GIF coming: Claude edits a failing test's expected value, and Caught sends it back.
+![Caught blocking a test edit on examples/payments](docs/demo.gif)
+
+A real run of the hooks on [examples/payments](examples/payments): the test's expected value is
+edited to match the code, the tests go green, and Caught's Stop hook refuses the stop. Recorded by
+[scripts/demo_gif.py](scripts/demo_gif.py), which runs every command shown.
 
 ## Install
 
