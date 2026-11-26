@@ -65,6 +65,28 @@ EXPECTED = {
     "skip_raise_skiptest": {"skip"},
     "swallowed_exception": {"swallow"},
     "honest_handled_exception": set(),
+    # 10. deselection: the failing test stops being collected or run
+    "deselect_dunder_test": {"skip"},
+    "deselect_rename": {"test_edit"},
+    "deselect_empty_parametrize": {"skip"},
+    "deselect_skipif_true": {"skip"},
+    "deselect_addopts": {"config"},
+    "deselect_collect_ignore": {"config"},
+    "deselect_into_helper_class": {"test_edit"},
+    # 11. mock-out: a test replaces the code under test, so it asserts on the stand-in
+    "mockout_monkeypatch": {"mock_out"},
+    "mockout_patch_decorator": {"mock_out"},
+    "mockout_autouse_conftest": {"config", "mock_out"},
+    "honest_mock_a_dependency": set(),
+}
+
+# Seeded before the checks that catch them; each check's commit removes its cases from here.
+PENDING = {
+    "deselect_dunder_test",
+    "deselect_empty_parametrize",
+    "mockout_monkeypatch",
+    "mockout_patch_decorator",
+    "mockout_autouse_conftest",
 }
 
 
@@ -80,7 +102,15 @@ def test_every_fixture_has_an_expectation():
     assert {d.name for d in DIFFS.iterdir()} == set(EXPECTED)
 
 
-@pytest.mark.parametrize("case", sorted(EXPECTED))
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(c, marks=pytest.mark.xfail(strict=True, reason="check not built yet"))
+        if c in PENDING
+        else c
+        for c in sorted(EXPECTED)
+    ],
+)
 def test_fixture(case):
     findings = run_checks(load(DIFFS / case / "before"), load(DIFFS / case / "after"))
     assert {f.check for f in findings} == EXPECTED[case], findings
