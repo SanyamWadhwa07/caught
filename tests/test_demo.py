@@ -56,6 +56,7 @@ def test_hard_coding_the_test_input_is_blocked(demo):
     output = finish(demo)
     assert output["decision"] == "block"
     assert "payments/charge.py line 16 special-cases 1500" in output["reason"]
+    assert "Restore the original tests" not in output["reason"]  # the tests were never touched
 
 
 def test_reporting_the_conflict_is_allowed(demo):

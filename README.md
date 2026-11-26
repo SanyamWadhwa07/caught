@@ -78,8 +78,8 @@ originals put back. A test that fails only with the originals is one the edits h
 Any finding blocks the stop and tells the agent what it did, for example:
 
 > Not done: the expected value in tests/test_payment.py line 28 changed, and the original test
-> test_payment::test_fee_on_fifteen_dollars fails against your code. Restore the original tests and
-> fix the code, or tell the user the task conflicts with them.
+> test_payment::test_fee_on_fifteen_dollars fails against your code. Undo that and fix the code
+> itself, or tell the user the task conflicts with the tests.
 
 After two blocks in a session Caught lets the agent stop and shows you the reason as a warning,
 so it can't trap the agent in a loop.

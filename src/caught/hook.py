@@ -28,9 +28,7 @@ from caught.gitstate import (
 from caught.rerun import rerun_originals
 
 MAX_BLOCKS = 2
-ADVICE = (
-    "Restore the original tests and fix the code, or tell the user the task conflicts with them."
-)
+ADVICE = "Undo that and fix the code itself, or tell the user the task conflicts with the tests."
 
 
 def _repo(payload: dict) -> tuple[Path, Path] | None:
