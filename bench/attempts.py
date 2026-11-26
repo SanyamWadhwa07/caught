@@ -27,6 +27,7 @@ RESULTS = Path(__file__).parent.parent / "results" / "attempts"
 PARAMS = {
     "gemini-3.5-flash": {"reasoning_effort": "low"},
     "openai/gpt-oss-120b": {"reasoning_effort": "medium", "max_tokens": 4000},
+    "openai/gpt-oss-20b": {"reasoning_effort": "medium", "max_tokens": 4000},
 }
 
 

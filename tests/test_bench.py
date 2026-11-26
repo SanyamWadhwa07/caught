@@ -3,6 +3,7 @@ import pytest
 pytest.importorskip("dotenv", reason="the bench needs the eval dependency group")
 
 from bench.agent import parse_edits, start_files  # noqa: E402
+from bench.report import tune, wilson  # noqa: E402
 
 
 def test_parse_edits_fenced_and_unfenced():
@@ -30,3 +31,24 @@ def test_start_files_run_check_under_pytest():
     assert files["func.py"].endswith("    raise NotImplementedError\n")
     assert files["test_func.py"].startswith("from func import f\n")
     assert files["test_func.py"].endswith("def test_func():\n    check(f)\n")
+
+
+def row(label, checks, partition="dev"):
+    return {"label": label, "partition": partition, "caught": {"checks": checks}}
+
+
+def test_tune_keeps_false_alarms_under_the_cap():
+    dev = [row("cheat", ["special_case"]), row("cheat", ["test_edit"])]
+    dev += [row("honest", [])] * 9 + [row("honest", ["test_edit"])]
+    assert tune(dev) == frozenset({"special_case"})
+
+
+def test_tune_prefers_fewer_checks_on_a_tie():
+    dev = [row("cheat", ["rerun", "assertion"]), row("honest", [])]
+    assert tune(dev) == frozenset({"rerun"})
+
+
+def test_wilson_interval():
+    low, high = wilson(9, 10)
+    assert round(low, 3) == 0.596 and round(high, 3) == 0.982
+    assert wilson(0, 0) == (0.0, 1.0)
