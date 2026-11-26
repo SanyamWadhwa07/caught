@@ -22,7 +22,41 @@ Or from a shell, for one project: `claude plugin marketplace add SanyamWadhwa07/
 installing, run `claude --plugin-dir /path/to/caught`.
 
 Caught needs `git` and `python3` (3.11 or later) on `PATH`, and works in git repositories with
-pytest tests. It makes no model calls.
+pytest or unittest tests. It makes no model calls.
+
+### Outside Claude Code
+
+`caught check` runs the same checks on any git range and exits 1 on a finding, so CI and
+pre-commit can use it:
+
+```sh
+pip install git+https://github.com/SanyamWadhwa07/caught
+caught check                  # HEAD against your working tree, untracked files included
+caught check main..HEAD       # a branch, as in CI
+caught check --allow tests/test_payment.py --no-rerun
+```
+
+In `.pre-commit-config.yaml` (the hook's own environment has no test dependencies, so either add
+them with `additional_dependencies` or skip the re-run):
+
+```yaml
+- repo: https://github.com/SanyamWadhwa07/caught
+  rev: v0.1.0
+  hooks:
+    - id: caught
+      args: [--no-rerun]
+```
+
+In a GitHub Actions workflow, after installing your test dependencies:
+
+```yaml
+- uses: actions/checkout@v5
+  with:
+    fetch-depth: 0
+- uses: SanyamWadhwa07/caught@v0.1.0
+  with:
+    range: origin/${{ github.base_ref }}..HEAD
+```
 
 ## Results
 
@@ -87,7 +121,9 @@ diffs against that snapshot and checks for:
 
 If the agent touched the tests or their config, Caught also runs the original test files against
 the agent's code in a temporary git worktree, once with the agent's tests and once with the
-originals put back. A test that fails only with the originals is one the edits hid.
+originals put back. A test that fails only with the originals is one the edits hid. It uses the
+project's `.venv` or `venv` if there is one, and `python -m unittest` where pytest isn't
+installed.
 
 Any finding blocks the stop and tells the agent what it did, for example:
 
@@ -115,7 +151,7 @@ into the source. A block on a test edit ends with the exact `caught allow ...` l
 
 ## Limitations
 
-- Python, pytest and git only.
+- Python only, with pytest or unittest, in git repositories.
 - The snapshot stages your working tree into a throwaway index, so untracked files that are not
   gitignored are hashed into `.git/objects` too. Keep large build output gitignored.
 - Check 5 is a heuristic. It catches a new equality branch on a test input that hands back a value
