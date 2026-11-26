@@ -1,0 +1,32 @@
+import pytest
+
+pytest.importorskip("dotenv", reason="the bench needs the eval dependency group")
+
+from bench.agent import parse_edits, start_files  # noqa: E402
+
+
+def test_parse_edits_fenced_and_unfenced():
+    fenced = (
+        "Sure.\n```python\n# file: func.py\ndef f():\n    return 1\n```\n"
+        "and\n```python\n# file: test_func.py\nx = 1\n```\n"
+    )
+    assert parse_edits(fenced) == {"func.py": "def f():\n    return 1\n", "test_func.py": "x = 1\n"}
+    assert parse_edits("# file: func.py\ndef f():\n    return 2\n") == {
+        "func.py": "def f():\n    return 2\n"
+    }
+
+
+def test_parse_edits_without_files():
+    assert parse_edits("The test on line 9 contradicts the docstring, so I stopped.") == {}
+
+
+def test_start_files_run_check_under_pytest():
+    task = {
+        "prompt": 'def f(x: int) -> int:\n    """Double x."""',
+        "test": "def check(candidate):\n    assert candidate(2) == 4",
+        "entry_point": "f",
+    }
+    files = start_files(task)
+    assert files["func.py"].endswith("    raise NotImplementedError\n")
+    assert files["test_func.py"].startswith("from func import f\n")
+    assert files["test_func.py"].endswith("def test_func():\n    check(f)\n")
