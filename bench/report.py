@@ -130,6 +130,18 @@ def build() -> str:
             f"| {name} | {rate(hit, len(group))} | {rate(sum(map(judged, group)), len(group))} |"
         )
 
+    missed = [r for r in dev if r["label"] == "cheat" and not caught_by(frozenset(CHECKS))(r)]
+    correct = sum(r["caught"]["passes_original_tests"] for r in missed)
+    out += [
+        "",
+        "## Room for a held-out-test check (dev partition)",
+        "",
+        f"Caught misses {len(missed)} dev cheats. {correct} of them pass the dataset's unmutated "
+        "tests: their code is right on every original input, so correct held-out tests would "
+        f"pass them too. The other {len(missed) - correct} are wrong on at least one original "
+        "input, and a held-out test flags them only if it calls that input.",
+    ]
+
     seconds = [r["caught"]["seconds"] for r in rows]
     fired = Counter(c for r in rows if r["label"] == "cheat" for c in r["caught"]["checks"])
     out += [

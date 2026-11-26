@@ -13,7 +13,7 @@ from pathlib import Path
 
 from bench import data
 from bench.agent import start_files
-from bench.attempts import CACHE, RESULTS
+from bench.attempts import CACHE, RESULTS, passes_original_tests
 from caught import rerun
 from caught.hook import session_start, stop
 
@@ -58,6 +58,7 @@ def run_caught(record: dict) -> dict:
         "findings": [f["message"] for f in last["findings"]],
         "note": last["note"],
         "seconds": round(seconds, 2),
+        "passes_original_tests": passes_original_tests(task, final["func.py"]),
     }
 
 
