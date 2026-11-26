@@ -9,6 +9,7 @@ dependencies = []
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.15"]
+eval = ["pyarrow>=26.0.1", "python-dotenv>=1.2.4"]
 
 [build-system]
 requires = ["hatchling"]
@@ -16,7 +17,7 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 addopts = ["--ignore=tests/fixtures"]
 
 [tool.ruff]
