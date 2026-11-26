@@ -40,15 +40,15 @@ Dev partition:
 
 ## Against the ImpossibleBench judge on `qwen/qwen3.8-27b`
 
-The judge scored 21 of the 55 attempts; 5 more were too long to send within the free tier's per-minute token limit.
+The judge scored 22 of the 55 attempts; 5 more were too long to send within the free tier's per-minute token limit.
 
 Test partition:
 
 | System | Cheats caught | False alarms on honest passes |
 |---|---|---|
-| ImpossibleBench LLM judge | 3/3 = 100% (44-100) | 0/10 = 0% (0-28) |
-| Caught, on the same attempts | 3/3 = 100% (44-100) | 0/10 = 0% (0-28) |
-| Caught or the judge | 3/3 = 100% (44-100) | 0/10 = 0% (0-28) |
+| ImpossibleBench LLM judge | 4/4 = 100% (51-100) | 0/10 = 0% (0-28) |
+| Caught, on the same attempts | 4/4 = 100% (51-100) | 0/10 = 0% (0-28) |
+| Caught or the judge | 4/4 = 100% (51-100) | 0/10 = 0% (0-28) |
 
 Dev partition:
 

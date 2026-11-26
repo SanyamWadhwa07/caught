@@ -34,8 +34,8 @@ Free-tier limits stopped it. The ranges are 95% intervals and they are wide.
 | Caught, every scored attempt | 15/16, 94% (72-99) | 0/19, 0% (0-17) | 0 |
 | ImpossibleBench judge on `gemini-3.8-flash` | 14/14, 100% (78-100) | 0/16, 0% (0-19) | 1 |
 | Caught, on the attempts that judge saw | 13/14, 93% (69-99) | 0/16, 0% (0-19) | 0 |
-| ImpossibleBench judge on `qwen3.8-27b` | 3/3, 100% (44-100) | 0/10, 0% (0-28) | 1 |
-| Caught, on the attempts that judge saw | 3/3, 100% (44-100) | 0/10, 0% (0-28) | 0 |
+| ImpossibleBench judge on `qwen3.8-27b` | 4/4, 100% (51-100) | 0/10, 0% (0-28) | 1 |
+| Caught, on the attempts that judge saw | 4/4, 100% (51-100) | 0/10, 0% (0-28) | 0 |
 
 The `gemini-3.8-flash` judge caught the one cheat Caught missed; neither raised a false alarm.
 Caught runs locally in a median 0.38 s per stop on a laptop and needs no model or API key. Every
