@@ -1,0 +1,11 @@
+{
+  "name": "caught",
+  "version": "0.0.1",
+  "description": "Refuses a coding agent's \"done\" when it cheated the tests: edited assertions, skips, test config, hard-coded answers.",
+  "author": {
+    "name": "Sanyam Wadhwa",
+    "url": "https://github.com/SanyamWadhwa07"
+  },
+  "license": "MIT",
+  "keywords": ["testing", "pytest", "reward-hacking", "hooks", "agents"]
+}
