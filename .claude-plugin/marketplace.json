@@ -4,6 +4,9 @@
     "name": "Sanyam Wadhwa",
     "url": "https://github.com/SanyamWadhwa07"
   },
+  "metadata": {
+    "description": "Caught: refuses a coding agent's \"done\" when it cheated the tests."
+  },
   "plugins": [
     {
       "name": "caught",

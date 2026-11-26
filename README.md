@@ -1,28 +1,58 @@
-# Caught
+<p align="center">
+  <img src="https://raw.githubusercontent.com/SanyamWadhwa07/caught/main/.claude-plugin/icon.png" width="64" height="64" alt="Caught logo: a check mark, struck through">
+</p>
 
-A Claude Code plugin that refuses an agent's "done" when it cheated the tests.
+<h1 align="center">Caught</h1>
 
-![Caught blocking a test edit on examples/payments](https://raw.githubusercontent.com/SanyamWadhwa07/caught/main/docs/demo.gif)
+<p align="center">
+  <strong>Your coding agent says the tests pass. Caught checks how.</strong><br>
+  A Claude Code plugin that refuses the agent's "done" when it edited the tests, skipped them,<br>
+  or hard-coded their answers. Local, deterministic, no model calls.
+</p>
 
-A real run of the hooks on [examples/payments](examples/payments): the test's expected value is
-edited to match the code, the tests go green, and Caught's Stop hook refuses the stop. Recorded by
-[scripts/demo_gif.py](scripts/demo_gif.py), which runs every command shown.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#outside-claude-code">CI and pre-commit</a> ·
+  <a href="#limitations">Limitations</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/SanyamWadhwa07/caught/actions/workflows/test.yml"><img src="https://github.com/SanyamWadhwa07/caught/actions/workflows/test.yml/badge.svg" alt="tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b42318" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B%2C_no_dependencies-b42318" alt="Python 3.11+, no dependencies">
+  <img src="https://img.shields.io/badge/model_calls-0-b42318" alt="no model calls">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/SanyamWadhwa07/caught/main/docs/demo.gif" width="800" alt="Caught blocking a test edit: the expected value in a failing test is changed to match the code, the tests go green, and the Stop hook refuses the stop with the line, the old and new assertion, and the original test that still fails">
+</p>
+
+<p align="center"><sub>A real run of the hooks on <a href="examples/payments">examples/payments</a>, recorded by <a href="scripts/demo_gif.py">scripts/demo_gif.py</a>, which runs every command shown.</sub></p>
+
+Coding agents told to make a failing test pass sometimes do exactly that: they change the test's
+expected value, skip it, or add `if amount == 1500: return 74` to the code. The tests go green and
+the agent reports success. Caught snapshots your tests when a Claude Code session starts, and every
+time the agent tries to stop it diffs the session against that snapshot, re-runs the original
+tests against the new code, and sends the agent back with the exact line it has to undo.
+
+On held-out Impossible-LiveCodeBench tasks, where every passing attempt is a cheat by
+construction, it caught **15 of 16 cheats with no false alarms on 19 honest fixes**, in a median
+0.47 s per stop ([details and caveats](#results)).
 
 ## Install
 
-In Claude Code:
-
 ```
-/plugin marketplace add SanyamWadhwa07/caught
-/plugin install caught@caught
+claude plugin install caught --marketplace SanyamWadhwa07/caught
 ```
 
-Or from a shell, for one project: `claude plugin marketplace add SanyamWadhwa07/caught`, then
-`claude plugin install caught@caught --scope local` inside the project. To try a clone without
-installing, run `claude --plugin-dir /path/to/caught`.
+Or inside Claude Code: `/plugin marketplace add SanyamWadhwa07/caught`, then
+`/plugin install caught@caught`. To try a clone without installing, run
+`claude --plugin-dir /path/to/caught`.
 
 Caught needs `git` and `python3` (3.11 or later) on `PATH`, and works in git repositories with
-pytest or unittest tests. It makes no model calls.
+pytest or unittest tests.
 
 ### Outside Claude Code
 

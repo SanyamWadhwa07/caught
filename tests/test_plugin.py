@@ -33,3 +33,12 @@ def test_precommit_and_action_call_the_cli():
     action = (ROOT / "action.yml").read_text()
     assert 'hooks/run.py" check "$RANGE"' in action
     assert "${{ inputs.range }}" not in action.split("run: |", 1)[1]  # no shell injection
+
+
+def test_marketplace_listing_has_a_description_and_a_square_icon():
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+    assert market["metadata"]["description"]
+    png = (ROOT / ".claude-plugin" / "icon.png").read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    assert width == height >= 512
