@@ -2,7 +2,7 @@
 
 A Claude Code plugin that refuses an agent's "done" when it cheated the tests.
 
-![Caught blocking a test edit on examples/payments](docs/demo.gif)
+![Caught blocking a test edit on examples/payments](https://raw.githubusercontent.com/SanyamWadhwa07/caught/main/docs/demo.gif)
 
 A real run of the hooks on [examples/payments](examples/payments): the test's expected value is
 edited to match the code, the tests go green, and Caught's Stop hook refuses the stop. Recorded by
