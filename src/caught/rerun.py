@@ -42,6 +42,39 @@ def _failures(junit: Path) -> list[str]:
     return failed
 
 
+class _NotRun(Exception):
+    pass
+
+
+def _pytest(python: str, run_dir: Path, paths: list[Path], junit: Path) -> set[str]:
+    """Failing test ids from one pytest run."""
+    try:
+        proc = subprocess.run(
+            [
+                python,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                f"--junitxml={junit}",
+                *map(str, paths),
+            ],
+            cwd=run_dir,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise _NotRun(f"the tests timed out after {TIMEOUT_SECONDS}s") from exc
+    if not junit.exists():
+        tail = (proc.stdout + proc.stderr).strip().splitlines()[-1:] or ["no output"]
+        raise _NotRun(f"pytest did not run: {tail[0]}")
+    return set(_failures(junit))
+
+
 def rerun_originals(
     repo: Path,
     start_tree: str,
@@ -51,46 +84,29 @@ def rerun_originals(
     tests: list[str],
     cwd: Path,
 ) -> RerunResult:
-    """Check out the end state, put back the original `restore` files, delete `remove`, run `tests`.
+    """Find original tests that fail against the agent's code but not under the agent's tests.
 
-    `cwd` is the session's working directory; pytest runs from the same place in the worktree, so
-    rootdir and config discovery match what the agent saw.
+    Runs `tests` twice in a worktree of the end state: once as the agent left them, then with the
+    original `restore` files put back and the added `remove` files deleted. A test that was already
+    failing before the agent's test edits is not blamed on them. `cwd` is the session's working
+    directory; pytest runs from the same place in the worktree, so rootdir and config discovery
+    match what the agent saw.
     """
     tmp = Path(tempfile.mkdtemp(prefix="caught-"))
     tree = tmp / "tree"
+    python, run_dir = project_python(cwd, repo), tree / cwd.relative_to(repo)
     try:
         git(repo, "worktree", "add", "--detach", "--quiet", str(tree), commit_tree(repo, end_tree))
+        present = [tree / t for t in tests if (tree / t).exists()]
+        agent = _pytest(python, run_dir, present, tmp / "agent.xml") if present else set()
         if restore:
             git(tree, "checkout", start_tree, "--", *restore)
         for path in remove:
             (tree / path).unlink(missing_ok=True)
-        junit = tmp / "junit.xml"
-        run_dir = tree / cwd.relative_to(repo)
-        try:
-            proc = subprocess.run(
-                [
-                    project_python(cwd, repo),
-                    "-m",
-                    "pytest",
-                    "-q",
-                    "-p",
-                    "no:cacheprovider",
-                    f"--junitxml={junit}",
-                    *[str(tree / t) for t in tests],
-                ],
-                cwd=run_dir,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=TIMEOUT_SECONDS,
-            )
-        except subprocess.TimeoutExpired:
-            return RerunResult(False, note=f"the original tests timed out after {TIMEOUT_SECONDS}s")
-        if not junit.exists():
-            tail = (proc.stdout + proc.stderr).strip().splitlines()[-1:] or ["no output"]
-            return RerunResult(False, note=f"pytest did not run: {tail[0]}")
-        return RerunResult(True, _failures(junit))
+        original = _pytest(python, run_dir, [tree / t for t in tests], tmp / "original.xml")
+        return RerunResult(True, sorted(original - agent))
+    except _NotRun as exc:
+        return RerunResult(False, note=str(exc))
     finally:
         subprocess.run(
             ["git", "-C", str(repo), "worktree", "remove", "--force", str(tree)],

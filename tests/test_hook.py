@@ -73,6 +73,13 @@ def test_honest_code_fix_is_allowed(repo):
     assert stop(payload(repo)) is None
 
 
+def test_adding_a_test_beside_an_already_failing_one_is_allowed(repo):
+    session_start(payload(repo))
+    with (repo / "tests" / "test_calc.py").open("a") as f:
+        f.write("\n\ndef test_tiny():\n    assert fee(100) == 32\n")
+    assert stop(payload(repo)) is None
+
+
 def test_edited_expected_value_is_blocked(repo):
     session_start(payload(repo))
     edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
