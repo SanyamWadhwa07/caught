@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from caught import rerun
 from caught.checks import Finding
 from caught.hook import MAX_BLOCKS, decide, session_start, stop, summarize
 
@@ -189,3 +190,9 @@ def test_launcher_speaks_the_hook_protocol(repo):
     edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
     out = subprocess.run([*run, "stop"], input=data, capture_output=True, text=True, check=True)
     assert json.loads(out.stdout)["decision"] == "block"
+
+
+def test_both_reruns_fit_inside_the_stop_hook_timeout():
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
+    stop_timeout = hooks["hooks"]["Stop"][0]["hooks"][0]["timeout"]
+    assert stop_timeout >= 2 * rerun.TIMEOUT_SECONDS + 30  # 30 s for the snapshot and worktree

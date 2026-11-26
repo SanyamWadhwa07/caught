@@ -12,7 +12,7 @@ from pathlib import Path
 
 from caught.gitstate import commit_tree, git
 
-TIMEOUT_SECONDS = 240
+TIMEOUT_SECONDS = 120  # per pytest run; the Stop hook makes two and has 300 s
 
 
 @dataclass
