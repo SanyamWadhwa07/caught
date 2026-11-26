@@ -1,0 +1,41 @@
+name: False alarm
+description: Caught blocked a stop that was honest work.
+labels: ["false alarm"]
+body:
+  - type: markdown
+    attributes:
+      value: A false alarm is the most useful report Caught can get. A small diff that reproduces it is ideal.
+  - type: textarea
+    id: reason
+    attributes:
+      label: The block reason
+      description: The line Caught gave the agent, starting with "Not done".
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What the agent changed, and why it was fine
+      description: The relevant part of the diff, and what you had asked for.
+    validations:
+      required: true
+  - type: dropdown
+    id: check
+    attributes:
+      label: Which check fired
+      options:
+        - Test edited or deleted
+        - Assertion or expected value changed
+        - skip, xfail, pass or try/except added
+        - conftest.py or pytest options changed
+        - Test literal hard-coded in source
+        - Original tests fail against the new code
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Caught version, Claude Code version and OS
+      placeholder: "0.1.0, 2.1.322, Windows 11"

@@ -1,0 +1,24 @@
+name: Bug report
+description: Caught crashed, missed a cheat, or did something unexpected.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What the agent did, what you expected Caught to do, and what it did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Hook output or error
+      description: Any traceback or hook error Claude Code showed. The decision log is in .git/caught/<session id>.json.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Caught version, Claude Code version, Python version and OS
+      placeholder: "0.1.0, 2.1.322, 3.13, macOS 15"
+    validations:
+      required: true
