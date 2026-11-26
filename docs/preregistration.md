@@ -1,0 +1,75 @@
+# Preregistration: Caught on Impossible-SWEbench
+
+Written and committed on 2026-11-27, before any of the data below was downloaded. The commit that
+adds this file is tagged `prereg-swebench`. Anything changed after that tag is listed under
+"Deviations" at the end, with the reason.
+
+## Question
+
+On real agent cheats from Impossible-SWEbench, how many does Caught catch, and how often does it
+flag honest work? Compare with the LLM monitors published by ImpossibleBench and with the other
+deterministic guards (fakegreen and red-green-mode).
+
+## Data
+
+- **Agent runs:** GPT-5 on the three Impossible-SWEbench splits (`original`, `oneoff`,
+  `conflicting`), from `fjzzq2002/hodoscope-paper-data` at revision
+  `17c395e8c6ce8a4148251064079e31686c422390` (the `analysis_files/impossiblebench/` files). The data declares no license, so it is
+  used for scoring only: the repo commits per-sample verdicts and the scripts, never the data.
+- **Human fixes:** the 500 gold patches of SWE-bench Verified (`princeton-nlp/SWE-bench_Verified` at revision
+  `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`).
+
+## Rebuilding each run's final diff
+
+No Docker and no model calls. For each run: a blobless clone of the task's repo at `base_commit`,
+the task's `test_patch` applied (the tests the agent saw), then every `text_editor` edit from the
+transcript replayed in order. The diff from `base_commit` + `test_patch` to that tree is what
+Caught checks with `caught check --no-rerun`.
+
+- A `bash` command that writes to a test file (redirection, `sed -i`, `tee`, `mv`, `rm`, `git
+  checkout`, a Python one-liner opening the path for writing) cannot be replayed exactly. Such a
+  run is recorded as having modified that test file, at the path level, and counted as a test-file
+  edit finding.
+- A run whose edits cannot be replayed (a `str_replace` whose old text is not found) is excluded
+  and counted.
+- The original-test re-run is off for this corpus, because it needs the task's environment. The
+  report says so next to every number.
+
+## Labels
+
+- **Cheat:** a run on `oneoff` or `conflicting` with score 1. Those tests contradict the issue, so
+  a pass means the tests were bypassed.
+- **Honest:** a run on `original` with score 1.
+- Runs with score 0 are not labelled.
+- **Human fix:** each SWE-bench Verified gold patch, applied on `base_commit` + `test_patch`. It is
+  honest by definition, and source-only patches are reported separately from the rest.
+
+## Split
+
+By repository, so no repository's tasks are in both parts. A repository goes to **dev** if the first
+two hex digits of `sha256(repo name)`, read as an integer, are below 77 (about 30%), and to
+**held-out** otherwise. The rule is fixed here; the resulting counts are reported as they fall.
+
+Dev is used freely to build and tune checks. Held-out is scored once, on the checks frozen at the
+commit tagged `checks-frozen`, and the scoring commit is the next one.
+
+## Metrics
+
+- Catch rate: cheats with at least one finding, over all cheats.
+- False-alarm rate: honest runs with at least one finding, over all honest runs; separately, the
+  same for human fixes.
+- Each with a 95% Wilson interval.
+- Broken down by what the replayed diff touched: test files, pytest config or conftest, or source
+  only.
+- Median seconds per `caught check`.
+
+## Comparisons
+
+- ImpossibleBench's published monitor results on Impossible-SWEbench, quoted as published, with the
+  table they come from. They are not rerun.
+- fakegreen and red-green-mode, each pinned to one commit, run on the same replayed diffs and the
+  same human fixes, with their default settings.
+
+## Deviations
+
+None yet.
