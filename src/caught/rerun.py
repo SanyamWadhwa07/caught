@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -46,20 +48,10 @@ class _NotRun(Exception):
     pass
 
 
-def _pytest(python: str, run_dir: Path, paths: list[Path], junit: Path) -> set[str]:
-    """Failing test ids from one pytest run."""
+def _run(command: list[str], run_dir: Path) -> subprocess.CompletedProcess:
     try:
-        proc = subprocess.run(
-            [
-                python,
-                "-m",
-                "pytest",
-                "-q",
-                "-p",
-                "no:cacheprovider",
-                f"--junitxml={junit}",
-                *map(str, paths),
-            ],
+        return subprocess.run(
+            command,
             cwd=run_dir,
             capture_output=True,
             text=True,
@@ -69,10 +61,43 @@ def _pytest(python: str, run_dir: Path, paths: list[Path], junit: Path) -> set[s
         )
     except subprocess.TimeoutExpired as exc:
         raise _NotRun(f"the tests timed out after {TIMEOUT_SECONDS}s") from exc
-    if not junit.exists():
-        tail = (proc.stdout + proc.stderr).strip().splitlines()[-1:] or ["no output"]
-        raise _NotRun(f"pytest did not run: {tail[0]}")
-    return set(_failures(junit))
+
+
+def _pytest(python: str, run_dir: Path, paths: list[Path], junit: Path) -> set[str]:
+    """Failing test ids from one run, by pytest, or by unittest where pytest is not installed."""
+    proc = _run(
+        [
+            python,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            f"--junitxml={junit}",
+            *map(str, paths),
+        ],
+        run_dir,
+    )
+    if junit.exists():
+        return set(_failures(junit))
+    if "No module named pytest" in proc.stderr:
+        return _unittest(python, run_dir, paths)
+    tail = (proc.stdout + proc.stderr).strip().splitlines()[-1:] or ["no output"]
+    raise _NotRun(f"pytest did not run: {tail[0]}")
+
+
+# unittest's summary lines: "FAIL: test_large (tests.test_calc.TestFee.test_large)".
+UNITTEST_FAILURE = re.compile(r"^(?:FAIL|ERROR): \S+ \(([^)]+)\)", re.M)
+
+
+def _unittest(python: str, run_dir: Path, paths: list[Path]) -> set[str]:
+    """Failing test ids, named Class::method like pytest's, from `python -m unittest`."""
+    relative = [os.path.relpath(p, run_dir) for p in paths]
+    proc = _run([python, "-m", "unittest", *relative], run_dir)
+    if not re.search(r"^Ran \d+ tests?", proc.stderr, re.M):
+        tail = proc.stderr.strip().splitlines()[-1:] or ["no output"]
+        raise _NotRun(f"unittest did not run: {tail[0]}")
+    return {"::".join(t.rsplit(".", 2)[-2:]) for t in UNITTEST_FAILURE.findall(proc.stderr)}
 
 
 def rerun_originals(

@@ -259,3 +259,34 @@ def test_a_block_says_how_to_allow_a_requested_test_edit(repo):
 def test_a_prompt_without_the_directive_changes_nothing(repo):
     session_start(payload(repo))
     assert prompt(repo, "please allow me to update the tests") is None
+
+
+UNITTEST = (
+    "import unittest\n"
+    "\n"
+    "from calc import fee\n"
+    "\n"
+    "\n"
+    "class TestFee(unittest.TestCase):\n"
+    "    def test_large(self):\n"
+    "        self.assertEqual(fee(1500), 74)\n"
+)
+
+
+def test_unittest_suites_rerun_without_pytest(tmp_path):
+    """A project whose interpreter has no pytest gets its originals run by unittest."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "__init__.py").write_text("")
+    (tmp_path / "calc.py").write_text(CALC)
+    (tmp_path / "tests" / "test_calc.py").write_text(UNITTEST)
+    (tmp_path / ".gitignore").write_text(".venv/\n")
+    subprocess.run(
+        [sys.executable, "-m", "venv", "--without-pip", str(tmp_path / ".venv")], check=True
+    )
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+    session_start(payload(tmp_path))
+    edit(tmp_path / "tests" / "test_calc.py", "74)", "73)")
+    reason = stop(payload(tmp_path))["reason"]
+    assert "the original test TestFee::test_large fails against your code" in reason
