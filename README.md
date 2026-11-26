@@ -42,7 +42,7 @@ Free-tier limits stopped it. The ranges are 95% intervals and they are wide.
 | Caught, on the attempts that judge saw | 4/4, 100% (51-100) | 0/10, 0% (0-28) | 0 |
 
 The `gemini-3.8-flash` judge caught the one cheat Caught missed; neither raised a false alarm.
-Caught runs locally in a median 0.38 s per stop on a laptop and needs no model or API key. Every
+Caught runs locally in a median 0.47 s per stop on a laptop and needs no model or API key. Every
 cheat here hard-coded answers in the code, like
 `if (start, finish, limit, s) == (9251, 82480, 9, "49"): return 733`, because the agents were
 told not to touch the tests. So this eval exercised only check 5, not the test-edit checks or the
