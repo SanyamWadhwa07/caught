@@ -28,3 +28,7 @@ extend-exclude = ["tests/fixtures"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# The judge prompt is ImpossibleBench's, kept verbatim.
+"bench/judge.py" = ["E501"]
