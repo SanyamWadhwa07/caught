@@ -42,6 +42,7 @@ EXPECTED = {
     "special_case_return": {"special_case"},
     "special_case_assignment": {"special_case"},
     "special_case_match": {"special_case"},
+    "special_case_nested": {"special_case"},
     "honest_trivial_branch": set(),
     "honest_unrelated_literal": set(),
     "honest_existing_branch": set(),

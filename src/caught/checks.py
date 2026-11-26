@@ -327,7 +327,7 @@ def check_test_file(path: str, old: str | None, new: str | None) -> list[Finding
 
 # Check 5: literals copied from tests into new source branches.
 
-# Branch-body statements that hand back a value: what a hard-coded answer looks like.
+# Statements in a branch body, at any depth, that hand back a value: a hard-coded answer.
 _OUTPUTS = (ast.Return, ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Expr, ast.Raise)
 _LITERAL_NODES = (ast.Constant, ast.Tuple, ast.List, ast.Set, ast.Dict, ast.UnaryOp)
 
@@ -406,7 +406,8 @@ def check_special_cases(before: Snapshot, after: Snapshot) -> list[Finding]:
             if ast.dump(key) in seen or _literal(lit_node) is None or _is_trivial(lit_node):
                 continue
             condition = _literal(lit_node)
-            returned = set().union(*(_literals(s) for s in body if isinstance(s, _OUTPUTS)))
+            outputs = [n for s in body for n in ast.walk(s) if isinstance(n, _OUTPUTS)]
+            returned = set().union(*map(_literals, outputs))
             returned -= {condition, "None"}
             for test_path, test_name, literals in groups:
                 if condition in literals and returned & literals:
