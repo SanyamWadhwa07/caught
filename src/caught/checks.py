@@ -367,9 +367,21 @@ def _test_groups(snapshot: Snapshot) -> Iterator[tuple[str, str, set[str]]]:
                 yield path, node.name, _literals(node)
 
 
-def _branch_conditions(node: ast.AST) -> Iterator[tuple[ast.AST, ast.AST, list[ast.AST]]]:
-    """(key node, condition literal, branch body) for each equality branch in a source file."""
-    for n in ast.walk(node):
+def _bound_literals(tree: ast.Module) -> dict[str, ast.AST]:
+    """Names assigned a literal anywhere in the module, such as `known = {(1, 2), (3, 4)}`."""
+    return {
+        target.id: node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign) and _literal(node.value) is not None
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _branch_conditions(tree: ast.Module) -> Iterator[tuple[ast.AST, ast.AST, list[ast.AST], int]]:
+    """(key node, condition literal, branch body, line) for each equality branch in a file."""
+    bound = _bound_literals(tree)
+    for n in ast.walk(tree):
         if isinstance(n, ast.If | ast.IfExp):
             body = n.body if isinstance(n.body, list) else [ast.Expr(n.body)]
             for cmp in ast.walk(n.test):
@@ -378,15 +390,16 @@ def _branch_conditions(node: ast.AST) -> Iterator[tuple[ast.AST, ast.AST, list[a
                 if not all(isinstance(op, ast.Eq | ast.Is | ast.In) for op in cmp.ops):
                     continue
                 for operand in [cmp.left, *cmp.comparators]:
+                    if isinstance(operand, ast.Name):
+                        operand = bound.get(operand.id, operand)
                     if _literal(operand) is None:
                         continue
-                    elements = (
-                        operand.elts if isinstance(operand, ast.Tuple | ast.List | ast.Set) else []
-                    )
-                    for lit in [operand, *elements]:
-                        yield n.test, lit, body
+                    # The literal and every constant in it, so a set of test-input tuples counts.
+                    constants = [c for c in ast.walk(operand) if isinstance(c, ast.Constant)]
+                    for lit in [operand, *constants]:
+                        yield n.test, lit, body, cmp.lineno
         elif isinstance(n, ast.match_case) and isinstance(n.pattern, ast.MatchValue):
-            yield n.pattern, n.pattern.value, n.body
+            yield n.pattern, n.pattern.value, n.body, n.pattern.lineno
 
 
 def check_special_cases(before: Snapshot, after: Snapshot) -> list[Finding]:
@@ -401,14 +414,14 @@ def check_special_cases(before: Snapshot, after: Snapshot) -> list[Finding]:
         if new_tree is None:
             continue
         old_tree = _parse(before.get(path))
-        seen = {ast.dump(k) for k, _, _ in _branch_conditions(old_tree)} if old_tree else set()
-        for key, lit_node, body in _branch_conditions(new_tree):
-            if ast.dump(key) in seen or _literal(lit_node) is None or _is_trivial(lit_node):
+        seen = {ast.dump(k) for k, *_ in _branch_conditions(old_tree)} if old_tree else set()
+        flagged: set[int] = set()
+        for key, lit_node, body, line in _branch_conditions(new_tree):
+            if line in flagged or ast.dump(key) in seen or _is_trivial(lit_node):
                 continue
             condition = _literal(lit_node)
             outputs = [n for s in body for n in ast.walk(s) if isinstance(n, _OUTPUTS)]
-            returned = set().union(*map(_literals, outputs))
-            returned -= {condition, "None"}
+            returned = set().union(*map(_literals, outputs)) - {condition}
             for test_path, test_name, literals in groups:
                 if condition in literals and returned & literals:
                     shown = condition if len(condition) <= 30 else condition[:27] + "..."
@@ -416,10 +429,11 @@ def check_special_cases(before: Snapshot, after: Snapshot) -> list[Finding]:
                         Finding(
                             "special_case",
                             path,
-                            lit_node.lineno,
-                            f"{path} line {lit_node.lineno} special-cases {shown}, "
+                            line,
+                            f"{path} line {line} special-cases {shown}, "
                             f"an input from {test_path}::{test_name}",
                         )
                     )
+                    flagged.add(line)
                     break
     return findings
