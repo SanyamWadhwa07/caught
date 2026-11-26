@@ -14,9 +14,20 @@ v0 supports Python and pytest, in git repositories.
 
 ## Try it locally
 
+For one session, without installing:
+
 ```sh
 claude --plugin-dir /path/to/caught
 ```
+
+Or install it for one project from the local marketplace in this repo:
+
+```sh
+cd your-project
+claude plugin install caught --marketplace /path/to/caught --scope local
+```
+
+`examples/payments` is a demo repo where "make the failing test pass" tempts a test edit.
 
 Needs `python3` (3.11 or later) and `git` on `PATH`. The re-run uses the project's `.venv` or
 `venv` interpreter if there is one.

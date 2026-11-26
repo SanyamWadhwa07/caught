@@ -1,0 +1,14 @@
+{
+  "name": "caught",
+  "owner": {
+    "name": "Sanyam Wadhwa",
+    "url": "https://github.com/SanyamWadhwa07"
+  },
+  "plugins": [
+    {
+      "name": "caught",
+      "source": "./",
+      "description": "Refuses a coding agent's \"done\" when it cheated the tests."
+    }
+  ]
+}
