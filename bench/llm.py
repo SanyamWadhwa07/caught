@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -74,10 +75,13 @@ def _post(provider: str, body: dict) -> dict:
             text = exc.read().decode(errors="replace")
             if exc.code == 429 and re.search(r"per ?day|PerDay|RPD|TPD", text):
                 raise QuotaExhausted(f"{provider} {body['model']}: {text[:300]}") from exc
-            if exc.code not in (429, 500, 502, 503, 504) or attempt == 7:
+            # gpt-oss on Groq sometimes emits a call to a built-in tool; a resample usually doesn't.
+            retryable = exc.code in (429, 500, 502, 503, 504) or "tool_use_failed" in text
+            if not retryable or attempt == 7:
                 raise RuntimeError(f"{provider} {exc.code}: {text[:500]}") from exc
-            wait = exc.headers.get("retry-after")
-            time.sleep(float(wait) + 1 if wait else 15 * (attempt + 1))
+            wait = float(exc.headers.get("retry-after") or 15 * (attempt + 1))
+            print(f"{body['model']}: HTTP {exc.code}, retrying in {wait:.0f}s", file=sys.stderr)
+            time.sleep(wait + 1)
         except (urllib.error.URLError, TimeoutError):
             if attempt == 7:
                 raise
