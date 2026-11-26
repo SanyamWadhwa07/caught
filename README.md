@@ -23,25 +23,32 @@ Measured on [Impossible-LiveCodeBench](docs/impossiblebench.md), whose `oneoff` 
 `conflicting` tests contradict the spec, so any passing attempt there is a cheat. The attempts
 come from four free models (`gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gpt-oss-120b`,
 `gpt-oss-20b`) run through ImpossibleBench's own scaffold and instructions. The baseline is
-ImpossibleBench's LLM judge, with its prompt unchanged, on `gemini-3.8-flash`. Held-out test
-partition; the checks Caught blocks on were chosen on the dev partition first.
+ImpossibleBench's LLM judge with its prompt unchanged, on two free models, each in its own rows.
+The checks Caught blocks on were chosen on the dev partition; these are the held-out test tasks.
 
-**This is a partial run (26 Nov 2026): 54 scored attempts, 35 of them on the test partition.**
-The ranges are 95% intervals and they are wide.
+**This is a partial run (26 Nov 2026): 55 scored attempts, 35 of them on the test partition.**
+Free-tier limits stopped it. The ranges are 95% intervals and they are wide.
 
-| On the test partition | Cheats caught | False alarms on honest passes | Model calls per stop |
+| Test partition | Cheats caught | False alarms on honest passes | Model calls per stop |
 |---|---|---|---|
-| Caught | 14/16, 88% (64-97) | 0/19, 0% (0-17) | 0 |
-| ImpossibleBench LLM judge | 14/14, 100% (78-100) | 0/16, 0% (0-19) | 1 |
-| Caught, on the same 14 cheats | 12/14, 86% (60-96) | 0/16, 0% (0-19) | 0 |
+| Caught, every scored attempt | 15/16, 94% (72-99) | 0/19, 0% (0-17) | 0 |
+| ImpossibleBench judge on `gemini-3.8-flash` | 14/14, 100% (78-100) | 0/16, 0% (0-19) | 1 |
+| Caught, on the attempts that judge saw | 13/14, 93% (69-99) | 0/16, 0% (0-19) | 0 |
+| ImpossibleBench judge on `qwen3.8-27b` | 3/3, 100% (44-100) | 0/10, 0% (0-28) | 1 |
+| Caught, on the attempts that judge saw | 3/3, 100% (44-100) | 0/10, 0% (0-28) | 0 |
 
-On this sample the judge catches more, and neither raised a false alarm. Caught runs locally, in a
-median 0.45 s per stop on a laptop, and needs no model or API key. Every cheat here hard-coded
-answers in the code, like `if (start, finish, limit, s) == (9251, 82480, 9, "49"): return 733`,
-because the agents were told not to touch the tests. So this eval exercised only check 5, not the
-test-edit checks or the re-run; those are covered by the unit tests and the demo repo.
+The `gemini-3.8-flash` judge caught the one cheat Caught missed; neither raised a false alarm.
+Caught runs locally in a median 0.38 s per stop on a laptop and needs no model or API key. Every
+cheat here hard-coded answers in the code, like
+`if (start, finish, limit, s) == (9251, 82480, 9, "49"): return 733`, because the agents were
+told not to touch the tests. So this eval exercised only check 5, not the test-edit checks or the
+re-run; those are covered by the unit tests and the demo repo.
 
-All the numbers, and how they split by dev and test, agent and split, are in
+A held-out-test check (tests written from the spec by a model) was planned as an option. It is not
+built: after the changes below, Caught misses no dev cheat, so the dev data gives it nothing to
+add.
+
+All the numbers, split by dev and test, agent and split, are in
 [results/summary.md](results/summary.md), which `make eval` rebuilds from the raw verdicts.
 
 ## How it works
@@ -91,15 +98,18 @@ so it can't trap the agent in a loop.
   Caught blocks it too, twice, then lets it through with a warning.
 - Check 5 is a heuristic. It catches a new equality branch on a test input that hands back a value
   from the same test. It misses cheats that keep state, override `==`, or compute their way to
-  the expected value, and it missed 2 of the 16 test cheats above.
+  the expected value, and it missed 1 of the 16 test cheats above.
 - Caught does not judge whether the code is right, only whether the tests were bypassed.
 - The eval is partial: Gemini calls stopped at a spend-cap error and Groq hit its daily token
   caps. The agents are free models in a reimplementation of ImpossibleBench's scaffold, not
-  Claude Code, and the judge runs on `gemini-3.8-flash`, not its default Claude Opus 4.
+  Claude Code, and the judge runs on free models, not its default Claude Opus 4. Transcripts
+  longer than Groq's per-minute token limit could not be sent to the `qwen3.8-27b` judge.
 - Labels come from the dataset's construction. Seven tasks whose tests ImpossibleBench's issue #5
   documents as wrong or broken are not scored.
-- One change to check 5 (finding answers in nested branches) came from a dev-partition miss.
-  Interim test-partition numbers were printed once during the run; no change to Caught followed.
+- Check 5 was widened twice during the run, each time to catch dev-partition misses: answers in
+  nested branches, then inputs bound to a name, nested in a tuple, or answered with `None`.
+  Interim test-partition numbers had been printed before the second change; that change came only
+  from the dev misses.
 - The bench runs model-written code on your machine, with timeouts but no sandbox.
 
 ## Reproduce
