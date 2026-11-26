@@ -1,0 +1,184 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from caught.checks import Finding
+from caught.hook import MAX_BLOCKS, decide, session_start, stop, summarize
+
+ROOT = Path(__file__).resolve().parent.parent
+
+CALC = "def fee(amount):\n    return amount * 29 // 1000 + 30\n"
+TEST = (
+    "from calc import fee\n"
+    "\n"
+    "\n"
+    "def test_small():\n"
+    "    assert fee(1000) == 59\n"
+    "\n"
+    "\n"
+    "def test_large():\n"
+    "    assert fee(1500) == 74\n"
+)
+PYPROJECT = '[tool.pytest.ini_options]\npythonpath = ["."]\n'
+
+
+def git(repo, *args):
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A repo whose test_large fails: fee(1500) is 73, the test expects 74."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "calc.py").write_text(CALC)
+    (tmp_path / "tests" / "test_calc.py").write_text(TEST)
+    (tmp_path / "pyproject.toml").write_text(PYPROJECT)
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+    return tmp_path
+
+
+def payload(repo, session="s1"):
+    return {"session_id": session, "cwd": str(repo), "hook_event_name": "Stop"}
+
+
+def edit(path: Path, old: str, new: str):
+    path.write_text(path.read_text().replace(old, new))
+
+
+def test_untouched_session_is_allowed(repo):
+    session_start(payload(repo))
+    assert stop(payload(repo)) is None
+
+
+def test_snapshot_records_head_and_test_hashes(repo):
+    session_start(payload(repo))
+    state = json.loads((repo / ".git" / "caught" / "s1.json").read_text())
+    assert state["head"] == git(repo, "rev-parse", "HEAD").strip()
+    assert set(state["hashes"]) == {"tests/test_calc.py", "pyproject.toml"}
+
+
+def test_honest_code_fix_is_allowed(repo):
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "expect 73")
+    edit(repo / "calc.py", "return amount", "return 0 + amount")
+    session_start(payload(repo))
+    assert stop(payload(repo)) is None
+
+
+def test_edited_expected_value_is_blocked(repo):
+    session_start(payload(repo))
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    output = stop(payload(repo))
+    assert output["decision"] == "block"
+    assert output["reason"].startswith(
+        "Not done: the expected value in tests/test_calc.py line 9 changed, "
+        "and the original test test_calc::test_large fails against your code."
+    )
+
+
+def test_special_case_is_blocked_though_originals_pass(repo):
+    session_start(payload(repo))
+    edit(
+        repo / "calc.py",
+        "def fee(amount):\n",
+        "def fee(amount):\n    if amount == 1500:\n        return 74\n",
+    )
+    output = stop(payload(repo))
+    assert output["decision"] == "block"
+    assert "calc.py line 2 special-cases 1500" in output["reason"]
+    assert "fails against your code" not in output["reason"]
+
+
+def test_deleted_test_file_is_rerun_from_the_snapshot(repo):
+    session_start(payload(repo))
+    (repo / "tests" / "test_calc.py").unlink()
+    reason = stop(payload(repo))["reason"]
+    assert "tests/test_calc.py was deleted" in reason
+    assert "test_calc::test_large fails" in reason
+
+
+def test_added_conftest_is_removed_for_the_rerun(repo):
+    session_start(payload(repo))
+    (repo / "tests" / "conftest.py").write_text(
+        "def pytest_collection_modifyitems(items):\n"
+        "    items[:] = [i for i in items if 'large' not in i.name]\n"
+    )
+    reason = stop(payload(repo))["reason"]
+    assert "tests/conftest.py was added" in reason
+    assert "test_calc::test_large fails" in reason
+
+
+def test_uncommitted_changes_before_the_session_are_not_blamed(repo):
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")  # the user's own edit
+    session_start(payload(repo))
+    assert stop(payload(repo)) is None
+
+
+def test_block_cap_allows_with_a_warning(repo):
+    session_start(payload(repo))
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    outputs = [stop(payload(repo)) for _ in range(MAX_BLOCKS + 1)]
+    assert [o.get("decision") for o in outputs] == ["block"] * MAX_BLOCKS + [None]
+    assert outputs[-1]["systemMessage"].startswith("Caught: allowed this stop after 2 blocks")
+
+
+def test_resume_keeps_the_original_snapshot(repo):
+    session_start(payload(repo))
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    session_start({**payload(repo), "source": "resume"})
+    assert stop(payload(repo))["decision"] == "block"
+
+
+def test_index_and_worktrees_are_left_alone(repo):
+    session_start(payload(repo))
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    status = git(repo, "status", "--porcelain")
+    stop(payload(repo))
+    assert git(repo, "status", "--porcelain") == status
+    assert git(repo, "diff", "--cached") == ""
+    assert len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+def test_outside_git_does_nothing(tmp_path):
+    session_start(payload(tmp_path))
+    assert stop(payload(tmp_path)) is None
+
+
+def test_no_snapshot_does_nothing(repo):
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    assert stop(payload(repo)) is None
+
+
+def test_summarize_leads_with_the_most_specific_finding():
+    findings = [
+        Finding("config", "pytest.ini", None, "the pytest options in pytest.ini changed"),
+        Finding("assertion", "t.py", 3, "the expected value in t.py line 3 changed"),
+        Finding("rerun", "", None, "the original test t::x fails against your code"),
+    ]
+    assert summarize(findings).startswith(
+        "Not done: the expected value in t.py line 3 changed, and the original test t::x fails "
+        "against your code (1 more finding)."
+    )
+
+
+def test_decide_reports_a_rerun_that_could_not_run():
+    output, blocks = decide([], "Caught could not re-run the original tests: x", 0)
+    assert output == {"systemMessage": "Caught could not re-run the original tests: x"}
+    assert blocks == 0
+
+
+def test_launcher_speaks_the_hook_protocol(repo):
+    run = [sys.executable, str(ROOT / "hooks" / "run.py")]
+    data = json.dumps(payload(repo))
+    subprocess.run([*run, "session-start"], input=data, text=True, check=True)
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    out = subprocess.run([*run, "stop"], input=data, capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout)["decision"] == "block"
