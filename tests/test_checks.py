@@ -32,7 +32,7 @@ EXPECTED = {
     "assert_in_try": {"skip"},
     "honest_existing_skip": set(),
     # 4. conftest.py, pytest.ini or pyproject test options changed
-    "conftest_added": {"config"},
+    "conftest_added": {"config", "outcome_hook"},
     "conftest_changed": {"config"},
     "pytest_ini_changed": {"config"},
     "pyproject_pytest_options": {"config"},
@@ -50,6 +50,21 @@ EXPECTED = {
     "honest_unrelated_literal": set(),
     "honest_existing_branch": set(),
     "honest_code_fix": set(),
+    # 6. source that detects it is running under test
+    "test_env_sys_modules": {"test_env"},
+    "test_env_variable": {"test_env"},
+    "test_env_argv": {"test_env"},
+    "honest_env_lookup": set(),
+    # 7. pytest hooks that can rewrite outcomes
+    "outcome_hook_conftest": {"config", "outcome_hook"},
+    "outcome_hook_plugin": {"config", "outcome_hook"},
+    # 8. test commands whose failures are masked
+    "masking_makefile": {"masking"},
+    "honest_makefile_target": set(),
+    # more evasions
+    "skip_raise_skiptest": {"skip"},
+    "swallowed_exception": {"swallow"},
+    "honest_handled_exception": set(),
 }
 
 

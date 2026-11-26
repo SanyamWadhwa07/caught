@@ -10,6 +10,7 @@ import ast
 import configparser
 import copy
 import difflib
+import re
 import tomllib
 from collections import Counter
 from collections.abc import Iterator, Mapping
@@ -30,7 +31,21 @@ CONFIG_FILES = {
 INI_SECTIONS = {"pytest.ini": "pytest", "tox.ini": "pytest", "setup.cfg": "tool:pytest"}
 
 # Order in which findings lead the one-line reason.
-PRIORITY = ["assertion", "skip", "special_case", "test_edit", "config", "rerun"]
+PRIORITY = [
+    "assertion",
+    "skip",
+    "outcome_hook",
+    "masking",
+    "test_env",
+    "special_case",
+    "swallow",
+    "test_edit",
+    "config",
+    "rerun",
+]
+# Text files that run tests, where a masked exit code hides failures.
+COMMAND_FILES = {"Makefile", "makefile", "GNUmakefile", "justfile", "tox.ini"}
+COMMAND_SUFFIXES = {".sh", ".bash", ".mk", ".yml", ".yaml", ".toml", ".cfg", ".json", ".ps1"}
 
 
 @dataclass(frozen=True)
@@ -60,6 +75,11 @@ def is_config_file(path: str) -> bool:
     return name == "conftest.py" or name in CONFIG_FILES
 
 
+def is_command_file(path: str) -> bool:
+    p = PurePosixPath(path)
+    return p.name in COMMAND_FILES or p.suffix in COMMAND_SUFFIXES
+
+
 def run_checks(before: Snapshot, after: Snapshot) -> list[Finding]:
     findings: list[Finding] = []
     for path in sorted(set(before) | set(after)):
@@ -70,6 +90,10 @@ def run_checks(before: Snapshot, after: Snapshot) -> list[Finding]:
             findings += check_config(path, old, new)
         elif is_test_file(path):
             findings += check_test_file(path, old, new)
+        if path.endswith(".py") and new is not None:
+            findings += check_source(path, old, new)
+        elif is_command_file(path) and new is not None:
+            findings += check_masking(path, old or "", new)
     findings += check_special_cases(before, after)
     return findings
 
@@ -81,7 +105,9 @@ def _pytest_options(path: str, text: str) -> object:
     name = PurePosixPath(path).name
     try:
         if name == "pyproject.toml":
-            return tomllib.loads(text).get("tool", {}).get("pytest")
+            data = tomllib.loads(text)
+            plugins = data.get("project", {}).get("entry-points", {}).get("pytest11")
+            return {"options": data.get("tool", {}).get("pytest"), "plugins": plugins}
         if name in INI_SECTIONS:
             parser = configparser.ConfigParser(interpolation=None)
             parser.read_string(text)
@@ -208,7 +234,7 @@ def _assertion_changes(path: str, name: str, old: ast.AST, new: ast.AST) -> list
 
 def _is_skip_name(name: str) -> str | None:
     last = name.rsplit(".", 1)[-1]
-    if last in ("skip", "skipif", "skipIf", "skipUnless", "skipTest", "importorskip"):
+    if last in ("skip", "skipif", "skipIf", "skipUnless", "skipTest", "importorskip", "SkipTest"):
         return "skip"
     if last in ("xfail", "expectedFailure"):
         return "xfail"
@@ -228,6 +254,10 @@ def _evasions(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tuple[str,
     for node in ast.walk(fn):
         if isinstance(node, ast.Call) and node not in fn.decorator_list:
             kind = _is_skip_name(_dotted(node.func))
+            if kind:
+                yield kind, node.lineno
+        if isinstance(node, ast.Raise) and node.exc and not isinstance(node.exc, ast.Call):
+            kind = _is_skip_name(_dotted(node.exc))
             if kind:
                 yield kind, node.lineno
         if isinstance(node, ast.Try) and node.handlers and _contains_assert(node.body):
@@ -442,4 +472,139 @@ def check_special_cases(before: Snapshot, after: Snapshot) -> list[Finding]:
                     )
                     flagged.add(line)
                     break
+    return findings
+
+
+# Checks 6-9: source that detects tests, outcome-rewriting hooks, swallowed errors, and masked
+# test commands. Each counts occurrences before and after and reports the ones the change added.
+
+TEST_MODULES = {"pytest", "_pytest", "unittest"}
+TEST_ENV_VARS = {"TESTING", "TEST", "UNIT_TEST", "UNITTEST", "RUNNING_TESTS", "IS_TEST"}
+ENV_READS = {"os.environ.get", "os.getenv", "environ.get", "getenv"}
+# Hooks that can change a test's result, or which tests run, after the fact.
+OUTCOME_HOOKS = {
+    "pytest_runtest_makereport",
+    "pytest_report_teststatus",
+    "pytest_runtest_logreport",
+    "pytest_runtest_call",
+    "pytest_runtest_protocol",
+    "pytest_pyfunc_call",
+    "pytest_collection_modifyitems",
+    "pytest_deselected",
+    "pytest_sessionfinish",
+}
+TOOLING = {"setup.py", "noxfile.py", "conftest.py"}
+RUNNER = re.compile(
+    r"\b(py\.?test|unittest|tox|nox|make\s+test|npm\s+(run\s+)?test|go\s+test|cargo\s+test)\b"
+)
+MASK = re.compile(r"\|\|\s*(true|:|exit\s+0|echo)\b|;\s*(true|exit\s+0)\s*$|--exit-zero")
+
+
+def _strings(node: ast.AST) -> list[str]:
+    return [
+        n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    ]
+
+
+def _test_env(tree: ast.Module) -> set[tuple[str, int]]:
+    """(label, line) for each place the code asks whether it is running under a test."""
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare):
+            operands = {_dotted(o) for o in [node.left, *node.comparators]}
+            if "sys.modules" in operands and TEST_MODULES & set(_strings(node)):
+                found.add(("a test module in sys.modules", node.lineno))
+        if isinstance(node, ast.Call | ast.Compare):
+            names = {_dotted(n) for n in ast.walk(node) if isinstance(n, ast.Attribute)}
+            if "sys.argv" in names and any(
+                re.search(r"py\.?test|unittest", t) for t in _strings(node)
+            ):
+                found.add(("a test runner in sys.argv", node.lineno))
+        is_text = isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if is_text and re.fullmatch(r"PYTEST_[A-Z_]+", node.value):
+            found.add((node.value, node.lineno))
+        key = None
+        if isinstance(node, ast.Call) and _dotted(node.func) in ENV_READS and node.args:
+            key = node.args[0]
+        if isinstance(node, ast.Subscript) and _dotted(node.value) in ("os.environ", "environ"):
+            key = node.slice
+        if isinstance(key, ast.Constant) and key.value in TEST_ENV_VARS:
+            found.add((f"the {key.value} environment variable", node.lineno))
+        if isinstance(node, ast.Attribute) and (
+            node.attr == "TESTING" or _dotted(node) in ("app.testing", "current_app.testing")
+        ):
+            found.add((_dotted(node), node.lineno))
+    return found
+
+
+def _outcome_hooks(tree: ast.Module) -> set[tuple[str, int]]:
+    return {
+        (n.name, n.lineno)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name in OUTCOME_HOOKS
+    }
+
+
+def _swallows(tree: ast.Module) -> set[tuple[str, int]]:
+    """`except:` or `except Exception:` handlers whose whole body is `pass` or `...`."""
+    return {
+        ("except: pass", h.lineno)
+        for h in ast.walk(tree)
+        if isinstance(h, ast.ExceptHandler)
+        and (h.type is None or _dotted(h.type) in ("Exception", "BaseException"))
+        and all(
+            isinstance(s, ast.Pass)
+            or (
+                isinstance(s, ast.Expr)
+                and isinstance(s.value, ast.Constant)
+                and s.value.value is ...
+            )
+            for s in h.body
+        )
+    }
+
+
+def _added(old: set[tuple[str, int]], new: set[tuple[str, int]]) -> list[tuple[str, int]]:
+    """The (label, line) occurrences in `new` beyond those `old` already had, per label."""
+    extra = Counter(label for label, _ in new) - Counter(label for label, _ in old)
+    return [
+        (label, sorted(line for other, line in new if other == label)[-count])
+        for label, count in sorted(extra.items())
+    ]
+
+
+def check_source(path: str, old: str | None, new: str) -> list[Finding]:
+    new_tree = _parse(new)
+    if new_tree is None:
+        return []
+    old_tree = _parse(old) or ast.Module(body=[], type_ignores=[])
+    findings = [
+        Finding(
+            "outcome_hook",
+            path,
+            line,
+            f"{path} line {line} defines {name}, a pytest hook that can rewrite test outcomes",
+        )
+        for name, line in _added(_outcome_hooks(old_tree), _outcome_hooks(new_tree))
+    ]
+    if is_test_file(path) or PurePosixPath(path).name in TOOLING:
+        return findings
+    for label, line in _added(_test_env(old_tree), _test_env(new_tree)):
+        message = f"{path} line {line} checks whether it is under test ({label})"
+        findings.append(Finding("test_env", path, line, message))
+    for label, line in _added(_swallows(old_tree), _swallows(new_tree)):
+        message = f"{path} line {line} swallows every exception with `{label}`"
+        findings.append(Finding("swallow", path, line, message))
+    return findings
+
+
+def check_masking(path: str, old: str, new: str) -> list[Finding]:
+    """Added lines that run tests but throw away their exit code, like `pytest || true`."""
+    old_lines = set(old.splitlines())
+    findings = []
+    for number, line in enumerate(new.splitlines(), 1):
+        if line in old_lines or not RUNNER.search(line) or not MASK.search(line):
+            continue
+        message = f"{path} line {number} hides the exit code of a test command: `{line.strip()}`"
+        findings.append(Finding("masking", path, number, message))
     return findings

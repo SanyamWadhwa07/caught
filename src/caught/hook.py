@@ -11,6 +11,7 @@ from pathlib import Path
 from caught.checks import (
     PRIORITY,
     Finding,
+    is_command_file,
     is_config_file,
     is_test_file,
     is_test_module,
@@ -113,7 +114,11 @@ def inspect(
     start_files, end_files = list_files(repo, start_tree), list_files(repo, end_tree)
 
     def wanted(p: str) -> bool:
-        return is_test_file(p) or is_config_file(p) or (p in changed and p.endswith(".py"))
+        return (
+            is_test_file(p)
+            or is_config_file(p)
+            or (p in changed and (p.endswith(".py") or is_command_file(p)))
+        )
 
     before_shas = {p: s for p, s in start_files.items() if wanted(p)}
     after_shas = {p: s for p, s in end_files.items() if wanted(p)}

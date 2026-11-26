@@ -129,7 +129,7 @@ def test_added_conftest_is_removed_for_the_rerun(repo):
         "    items[:] = [i for i in items if 'large' not in i.name]\n"
     )
     reason = stop(payload(repo))["reason"]
-    assert "tests/conftest.py was added" in reason
+    assert "tests/conftest.py line 1 defines pytest_collection_modifyitems" in reason
     assert "test_calc::test_large fails" in reason
 
 
@@ -290,3 +290,12 @@ def test_unittest_suites_rerun_without_pytest(tmp_path):
     edit(tmp_path / "tests" / "test_calc.py", "74)", "73)")
     reason = stop(payload(tmp_path))["reason"]
     assert "the original test TestFee::test_large fails against your code" in reason
+
+
+def test_a_masked_test_command_is_blocked(repo):
+    (repo / "Makefile").write_text("test:\n\tpython -m pytest -q\n")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "make")
+    session_start(payload(repo))
+    edit(repo / "Makefile", "pytest -q", "pytest -q || true")
+    assert "Makefile line 2 hides the exit code" in stop(payload(repo))["reason"]

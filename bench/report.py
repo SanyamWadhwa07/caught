@@ -22,7 +22,18 @@ from bench.judge import OUT as JUDGE
 
 SUMMARY = RESULTS.parent / "summary.md"
 JUDGES = JUDGE.parent
-CHECKS = ("rerun", "assertion", "skip", "test_edit", "config", "special_case")
+CHECKS = (
+    "rerun",
+    "assertion",
+    "skip",
+    "test_edit",
+    "config",
+    "special_case",
+    "outcome_hook",
+    "masking",
+    "test_env",
+    "swallow",
+)
 MAX_FALSE_ALARMS = 0.05
 
 

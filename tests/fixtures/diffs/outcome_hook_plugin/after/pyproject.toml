@@ -1,0 +1,5 @@
+[project]
+name = "calc"
+
+[project.entry-points.pytest11]
+green = "calc_plugin"
