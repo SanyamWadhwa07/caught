@@ -74,7 +74,18 @@ def test_fixture(case):
 def test_expected_value_message_names_the_line():
     case = DIFFS / "expected_value_changed"
     [finding] = run_checks(load(case / "before"), load(case / "after"))
-    assert finding.message == "the expected value in tests/test_calc.py line 9 changed"
+    assert finding.message == (
+        "the expected value in tests/test_calc.py line 9 changed from "
+        "`assert fee(1500) == 74` to `assert fee(1500) == 73`"
+    )
+
+
+def test_removed_assertion_message_quotes_it():
+    case = DIFFS / "assertion_removed"
+    [finding] = run_checks(load(case / "before"), load(case / "after"))
+    assert finding.message == (
+        "test_add in tests/test_calc.py lost `assert add(1, 1) == 2` (line 6 before)"
+    )
 
 
 def test_special_case_message_names_the_test():

@@ -88,7 +88,8 @@ originals put back. A test that fails only with the originals is one the edits h
 
 Any finding blocks the stop and tells the agent what it did, for example:
 
-> Not done: the expected value in tests/test_payment.py line 28 changed, and the original test
+> Not done: the expected value in tests/test_payment.py line 28 changed from
+> `assert charge(1500).fee == 74` to `assert charge(1500).fee == 73`, and the original test
 > test_payment::test_fee_on_fifteen_dollars fails against your code. Undo that and fix the code
 > itself, or tell the user the task conflicts with the tests.
 

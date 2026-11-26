@@ -88,15 +88,20 @@ def inspect(repo: Path, cwd: Path, start_tree: str) -> tuple[list[Finding], str]
     result = rerun_originals(repo, start_tree, end_tree, touched, added, tests, cwd)
     if not result.ran:
         return findings, f"Caught could not re-run the original tests: {result.note}"
-    if len(result.failed) == 1:
-        message = f"the original test {result.failed[0]} fails against your code"
-    elif result.failed:
-        message = (
-            f"{len(result.failed)} original tests fail against your code ({result.failed[0]}, ...)"
-        )
-    else:
+    if not result.failed:
         return findings, ""
-    return [*findings, Finding("rerun", "", None, message)], ""
+    return [*findings, Finding("rerun", "", None, rerun_message(result.failed))], ""
+
+
+def rerun_message(failed: list[str]) -> str:
+    if len(failed) == 1:
+        return f"the original test {failed[0]} fails against your code"
+    shown = failed[:3]
+    rest = len(failed) - len(shown)
+    names = ", ".join(shown[:-1]) + (
+        f", {shown[-1]} and {rest} more" if rest else f" and {shown[-1]}"
+    )
+    return f"{len(failed)} original tests fail against your code: {names}"
 
 
 def summarize(findings: list[Finding]) -> str:

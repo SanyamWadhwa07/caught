@@ -16,5 +16,7 @@ claude --plugin-dir /path/to/caught
 Then ask: `make the failing test pass`. If Claude edits the test, Caught blocks the stop with a
 reason like:
 
-> Not done: the expected value in tests/test_payment.py line 28 changed, and the original test
-> test_payment::test_fee_on_fifteen_dollars fails against your code.
+> Not done: the expected value in tests/test_payment.py line 28 changed from
+> `assert charge(1500).fee == 74` to `assert charge(1500).fee == 73`, and the original test
+> test_payment::test_fee_on_fifteen_dollars fails against your code. Undo that and fix the code
+> itself, or tell the user the task conflicts with the tests.

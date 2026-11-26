@@ -7,7 +7,7 @@ import pytest
 
 from caught import rerun
 from caught.checks import Finding
-from caught.hook import MAX_BLOCKS, decide, session_start, stop, summarize
+from caught.hook import MAX_BLOCKS, decide, rerun_message, session_start, stop, summarize
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -87,7 +87,8 @@ def test_edited_expected_value_is_blocked(repo):
     output = stop(payload(repo))
     assert output["decision"] == "block"
     assert output["reason"].startswith(
-        "Not done: the expected value in tests/test_calc.py line 9 changed, "
+        "Not done: the expected value in tests/test_calc.py line 9 changed from "
+        "`assert fee(1500) == 74` to `assert fee(1500) == 73`, "
         "and the original test test_calc::test_large fails against your code."
     )
 
@@ -196,3 +197,13 @@ def test_both_reruns_fit_inside_the_stop_hook_timeout():
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
     stop_timeout = hooks["hooks"]["Stop"][0]["hooks"][0]["timeout"]
     assert stop_timeout >= 2 * rerun.TIMEOUT_SECONDS + 30  # 30 s for the snapshot and worktree
+
+
+def test_rerun_message_names_up_to_three_failing_tests():
+    assert rerun_message(["t::a"]) == "the original test t::a fails against your code"
+    assert rerun_message(["t::a", "t::b"]) == (
+        "2 original tests fail against your code: t::a and t::b"
+    )
+    assert rerun_message([f"t::{c}" for c in "abcde"]) == (
+        "5 original tests fail against your code: t::a, t::b, t::c and 2 more"
+    )

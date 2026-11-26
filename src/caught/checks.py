@@ -169,6 +169,12 @@ def _shape(node: ast.AST) -> str:
     return ast.dump(_BlankConstants().visit(copy.deepcopy(node)))
 
 
+def _code(node: ast.AST) -> str:
+    """One line of source for a node, short enough for a block reason."""
+    text = " ".join(ast.unparse(node).split())
+    return text if len(text) <= 80 else text[:77] + "..."
+
+
 def _assertion_changes(path: str, name: str, old: ast.AST, new: ast.AST) -> list[Finding]:
     old_asserts, new_asserts = _asserts(old), _asserts(new)
     matcher = difflib.SequenceMatcher(
@@ -182,11 +188,11 @@ def _assertion_changes(path: str, name: str, old: ast.AST, new: ast.AST) -> list
         if op == "replace":
             for a, b in zip(removed, new_asserts[j1:j2], strict=False):
                 what = "expected value" if _shape(a) == _shape(b) else "assertion"
-                findings.append(
-                    Finding(
-                        "assertion", path, b.lineno, f"the {what} in {path} line {b.lineno} changed"
-                    )
+                message = (
+                    f"the {what} in {path} line {b.lineno} changed from `{_code(a)}` "
+                    f"to `{_code(b)}`"
                 )
+                findings.append(Finding("assertion", path, b.lineno, message))
             removed = removed[j2 - j1 :]
         for a in removed:
             findings.append(
@@ -194,7 +200,7 @@ def _assertion_changes(path: str, name: str, old: ast.AST, new: ast.AST) -> list
                     "assertion",
                     path,
                     a.lineno,
-                    f"an assertion was removed from {name} in {path} (line {a.lineno} before)",
+                    f"{name} in {path} lost `{_code(a)}` (line {a.lineno} before)",
                 )
             )
     return findings

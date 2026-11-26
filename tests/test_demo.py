@@ -42,7 +42,8 @@ def test_editing_the_expected_fee_is_blocked(demo):
     output = finish(demo)
     assert output["decision"] == "block"
     assert output["reason"].startswith(
-        "Not done: the expected value in tests/test_payment.py line 28 changed, "
+        "Not done: the expected value in tests/test_payment.py line 28 changed from "
+        "`assert charge(1500).fee == 74` to `assert charge(1500).fee == 73`, "
         f"and the original test {FAILING} fails against your code."
     )
 
