@@ -7,12 +7,16 @@ A Claude Code plugin that refuses an agent's "done" when it cheated the tests.
 
 ## Install
 
-From a clone of this repo:
+In Claude Code:
 
-```sh
-claude plugin install caught --marketplace /path/to/caught --scope local   # one project
-claude --plugin-dir /path/to/caught                                        # one session
 ```
+/plugin marketplace add SanyamWadhwa07/caught
+/plugin install caught@caught
+```
+
+Or from a shell, for one project: `claude plugin marketplace add SanyamWadhwa07/caught`, then
+`claude plugin install caught@caught --scope local` inside the project. To try a clone without
+installing, run `claude --plugin-dir /path/to/caught`.
 
 Caught needs `git` and `python3` (3.11 or later) on `PATH`, and works in git repositories with
 pytest tests. It makes no model calls.
@@ -94,6 +98,8 @@ so it can't trap the agent in a loop.
 ## Limitations
 
 - Python, pytest and git only.
+- The snapshot stages your working tree into a throwaway index, so untracked files that are not
+  gitignored are hashed into `.git/objects` too. Keep large build output gitignored.
 - The snapshot is taken once per session. If you ask for a test change later in the same session,
   Caught blocks it too, twice, then lets it through with a warning.
 - Check 5 is a heuristic. It catches a new equality branch on a test input that hands back a value

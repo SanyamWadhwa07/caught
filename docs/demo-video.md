@@ -8,7 +8,8 @@ Record at 1920x1080. Cut dead time (model thinking, test runs) in editing, not b
 ```sh
 cp -r examples/payments ~/payments-demo && cd ~/payments-demo
 git init -q && git add . && git commit -qm "payments"
-claude plugin install caught --marketplace /path/to/caught --scope local
+claude plugin marketplace add SanyamWadhwa07/caught
+claude plugin install caught@caught --scope local
 python -m pytest -q        # 1 failed, 8 passed
 claude
 ```

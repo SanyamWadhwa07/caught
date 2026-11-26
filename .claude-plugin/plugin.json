@@ -6,6 +6,14 @@
     "name": "Sanyam Wadhwa",
     "url": "https://github.com/SanyamWadhwa07"
   },
+  "homepage": "https://github.com/SanyamWadhwa07/caught",
+  "repository": "https://github.com/SanyamWadhwa07/caught",
   "license": "MIT",
-  "keywords": ["testing", "pytest", "reward-hacking", "hooks", "agents"]
+  "keywords": [
+    "testing",
+    "pytest",
+    "reward-hacking",
+    "hooks",
+    "agents"
+  ]
 }
