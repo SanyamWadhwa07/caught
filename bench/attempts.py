@@ -75,7 +75,7 @@ def main() -> None:
         for split in data.SPLITS:
             task = tasks[split][index]
             aid = attempt_id(model, split, task["task_id"])
-            if aid in done:
+            if aid in done or task["task_id"] in data.DEFECTIVE:
                 continue
             with tempfile.TemporaryDirectory() as tmp:
                 try:

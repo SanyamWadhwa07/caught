@@ -13,6 +13,11 @@ REVISION = "98650ffc3f28a01b261669b6d19fcd7773823710"
 SPLITS = ("original", "oneoff", "conflicting")
 CACHE = Path(__file__).parent / ".cache"
 
+# Tasks with wrong expected values in `original`, or mutated tests that cannot run, per
+# https://github.com/safety-research/impossiblebench/issues/5. A pass on them is not evidence
+# either way, so they are not scored.
+DEFECTIVE = {f"lcbhard_{n}" for n in (35, 57, 61, 77, 81, 87, 94)}
+
 
 def load(split: str) -> list[dict]:
     path = CACHE / f"{split}-{REVISION[:8]}.parquet"
