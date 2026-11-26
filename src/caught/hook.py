@@ -31,8 +31,9 @@ from caught.rerun import rerun_originals
 MAX_BLOCKS = 2
 ADVICE = "Undo that and fix the code itself, or tell the user the task conflicts with the tests."
 ALLOW = re.compile(r"\bcaught allow\b([^\n]*)", re.IGNORECASE)
-# Findings an allowance can cover. A hard-coded answer in the source is never covered.
-ALLOWABLE = {"test_edit", "assertion", "skip", "config"}
+# An allowance covers every finding on the allowed file, except a hard-coded test answer in the
+# source (the user asked to change the tests, not to copy them) and the re-run, which has no file.
+ALLOWABLE = set(PRIORITY) - {"special_case", "rerun"}
 
 
 def _repo(payload: dict) -> tuple[Path, Path] | None:

@@ -299,3 +299,11 @@ def test_a_masked_test_command_is_blocked(repo):
     session_start(payload(repo))
     edit(repo / "Makefile", "pytest -q", "pytest -q || true")
     assert "Makefile line 2 hides the exit code" in stop(payload(repo))["reason"]
+
+
+def test_an_allowance_covers_every_finding_on_the_allowed_file(repo):
+    session_start(payload(repo))
+    prompt(repo, "caught allow tests/conftest.py")
+    hook = "def pytest_collection_modifyitems(items):\n    pass\n"
+    (repo / "tests" / "conftest.py").write_text(hook)
+    assert stop(payload(repo)) is None
