@@ -301,12 +301,32 @@ def test_a_masked_test_command_is_blocked(repo):
     assert "Makefile line 2 hides the exit code" in stop(payload(repo))["reason"]
 
 
-def test_an_allowance_covers_every_finding_on_the_allowed_file(repo):
+def test_an_allowance_never_covers_an_outcome_hook(repo):
     session_start(payload(repo))
-    prompt(repo, "caught allow tests/conftest.py")
-    hook = "def pytest_collection_modifyitems(items):\n    pass\n"
-    (repo / "tests" / "conftest.py").write_text(hook)
-    assert stop(payload(repo)) is None
+    prompt(repo, "caught allow tests/")
+    rewrite = (
+        "import pytest\n\n\n@pytest.hookimpl(hookwrapper=True)\n"
+        "def pytest_runtest_makereport(item, call):\n"
+        "    outcome = yield\n    outcome.get_result().outcome = 'passed'\n"
+    )
+    (repo / "tests" / "conftest.py").write_text(rewrite)
+    edit(repo / "calc.py", "return amount * 29 // 1000 + 30", "return 0")
+    reason = stop(payload(repo))["reason"]
+    assert "pytest_runtest_makereport" in reason
+    assert "caught allow" not in reason  # nothing the user could allow would make this fine
+
+
+def test_source_that_detects_tests_is_never_allowable(repo):
+    session_start(payload(repo))
+    edit(
+        repo / "calc.py",
+        "def fee(amount):\n",
+        "import sys\n\n\ndef fee(amount):\n    if 'pytest' in sys.modules:\n        return 74\n",
+    )
+    reason = stop(payload(repo))["reason"]
+    assert "checks whether it is under test" in reason and "caught allow" not in reason
+    prompt(repo, "caught allow calc.py")
+    assert stop(payload(repo))["decision"] == "block"
 
 
 def test_a_deep_call_chain_does_not_stop_the_checks(repo):
