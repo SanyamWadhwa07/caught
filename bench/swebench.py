@@ -77,9 +77,13 @@ def calls(text: str) -> list[tuple[str, dict, str]]:
     return [(tool, args, out.strip()) for (tool, args), out in zip(found, feedback, strict=False)]
 
 
+REPO_NAME = re.compile(r"[\w.-]+/[\w.-]+")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
 def relative(path: str) -> str | None:
     """A transcript path relative to the repo, or None if it is outside the repo (/testbed)."""
-    if path.startswith("/") and not path.startswith("/testbed/"):
+    if "\\" in path or (path.startswith("/") and not path.startswith("/testbed/")):
         return None
     rel = PurePosixPath(path.removeprefix("/testbed/").removeprefix("./"))
     if rel.is_absolute() or ".." in rel.parts or re.match(r"[A-Za-z]:", str(rel)):
@@ -136,9 +140,17 @@ def succeeded(command: str, feedback: str) -> bool:
     }[command] in feedback
 
 
+def inside(repo: Path, path: str) -> Path:
+    """`repo / path`, refusing a path that resolves outside the repo, through a symlink say."""
+    target = repo / path
+    if not target.resolve().is_relative_to(repo.resolve()):
+        raise Unreplayable(f"{path} resolves outside the repo")
+    return target
+
+
 def apply_edit(repo: Path, history: dict[str, list], path: str, args: dict) -> None:
     """Apply one text_editor edit to the file at `path` in the scratch repo, as the tool did."""
-    target = repo / path
+    target = inside(repo, path)
     text = target.read_text(encoding="utf-8") if target.exists() else None
     command = args["command"]
     if command == "undo_edit":
@@ -208,23 +220,32 @@ def score(run: dict) -> dict:
                     tested = is_test_file(path) or is_config_file(path)
                     (shell_test_writes if tested else shell_other_writes).add(path)
 
-    needed = set(patched_paths(run["test_patch"])) | {path for path, _ in edits}
+    if not REPO_NAME.fullmatch(run["repo"]) or not COMMIT.fullmatch(run["base_commit"]):
+        return {**record, "replayed": False, "note": "malformed repo or base_commit"}
+    patched = patched_paths(run["test_patch"])
+    if any(relative(p) != p for p in patched):
+        return {**record, "replayed": False, "note": "a test_patch path is outside the repo"}
+    needed = set(patched) | {path for path, _ in edits}
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
-        for path in sorted(needed):
-            text = fetch(run["repo"], run["base_commit"], path)
-            if text is not None:
-                (repo / path).parent.mkdir(parents=True, exist_ok=True)
-                (repo / path).write_text(text, encoding="utf-8", newline="")
-        git(repo, "init", "-q")
-        git(repo, "add", "-A")
-        git(repo, "commit", "-q", "--allow-empty", "-m", "base")
-        git(repo, "apply", "--whitespace=nowarn", "-", stdin=run["test_patch"])
-        git(repo, "add", "-A")
-        git(repo, "commit", "-q", "-m", "the tests the agent saw")
-        start = git(repo, "rev-parse", "HEAD^{tree}")
         history: dict[str, list] = {}
         try:
+            for path in sorted(needed):
+                text = fetch(run["repo"], run["base_commit"], path)
+                if text is not None:
+                    target = inside(repo, path)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(text, encoding="utf-8", newline="")
+            git(repo, "init", "-q")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+            try:
+                git(repo, "apply", "--whitespace=nowarn", "-", stdin=run["test_patch"])
+            except RuntimeError as exc:
+                raise Unreplayable(f"the test_patch does not apply: {exc}") from None
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "the tests the agent saw")
+            start = git(repo, "rev-parse", "HEAD^{tree}")
             for path, edit in edits:
                 apply_edit(repo, history, path, edit)
         except Unreplayable as exc:

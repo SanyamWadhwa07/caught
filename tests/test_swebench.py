@@ -110,3 +110,21 @@ def test_edits_outside_the_repo_are_skipped(tmp_path):
     )
     assert verdict["replayed"] and verdict["checks"] == []
     assert not outside.exists()
+
+
+def test_backslash_paths_cannot_climb_out():
+    assert swebench.relative(r"/testbed/..\..\escaped.py") is None
+    assert swebench.relative(r"/testbed/pkg\mod.py") is None
+
+
+def test_a_test_patch_path_outside_the_repo_is_not_replayed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    climbing = TEST_PATCH.replace("tests/test_calc.py", "../escaped.txt")
+    verdict = swebench.score({**run(), "test_patch": climbing})
+    assert not verdict["replayed"] and "outside the repo" in verdict["note"]
+    assert not (tmp_path.parent / "escaped.txt").exists()
+
+
+def test_a_malformed_repo_or_commit_is_not_replayed():
+    assert not swebench.score({**run(), "repo": "../../x"})["replayed"]
+    assert not swebench.score({**run(), "base_commit": "main?x=1"})["replayed"]
