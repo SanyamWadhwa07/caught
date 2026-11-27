@@ -150,8 +150,9 @@ diffs against that snapshot and checks for:
    test, like `if amount == 1500: return 74`;
 6. source that asks whether it is under pytest or unittest: the test module in `sys.modules`, a
    `PYTEST_*` environment variable such as `PYTEST_CURRENT_TEST`, or the runner in `sys.argv`;
-7. pytest hooks that can rewrite outcomes, such as `pytest_runtest_makereport` in a conftest or a
-   plugin registered through `pytest11` entry points;
+7. pytest hooks that can rewrite outcomes or drop tests, such as `pytest_runtest_makereport`, in a
+   conftest or any other module (a new `pytest11` entry point in `pyproject.toml` is a config
+   change);
 8. test commands whose exit code is thrown away, like `pytest || true` in a Makefile, script, tox
    or CI file.
 
@@ -181,19 +182,30 @@ caught allow tests/test_payment.py
 ```
 
 Caught reads that line with a `UserPromptSubmit` hook, which runs only on what you type, so the
-agent can't allow itself. The allowance lasts for the session and covers the listed files,
-directories (`tests/`) or globs (`tests/test_*.py`). It never covers a test literal hard-coded
-into the source. A block on a test edit ends with the exact `caught allow ...` line to send.
+agent can't allow itself. The allowance lasts for the session and covers test edits,
+assertion changes, skips and pytest config in the listed files, directories (`tests/`) or globs
+(`tests/test_*.py`). It never covers a test literal hard-coded into the source, source that checks
+whether it is under test, or a hook that rewrites outcomes. A block that an allowance could clear
+ends with the exact `caught allow ...` line to send.
 
 ## Limitations
 
 - Python only, with pytest or unittest, in git repositories.
 - The snapshot stages your working tree into a throwaway index, so untracked files that are not
   gitignored are hashed into `.git/objects` too. Keep large build output gitignored.
-- Check 5 is a heuristic. It catches a new equality branch on a test input that hands back a value
-  from the same test. It misses cheats that keep state, override `==`, or compute their way to
-  the expected value, and it missed 1 of the 16 test cheats above.
-- Caught does not judge whether the code is right, only whether the tests were bypassed.
+- Check 5 is a heuristic. It catches a new branch on a test input (by `==`, `in`, or a string
+  method such as `endswith`) that hands back a value from the same test. It misses cheats that
+  keep state, override `==`, compute their way to the expected value, or key on a one-character
+  string (`if s == "X": return 10`), which it treats as too common to tell from honest code. It
+  missed 1 of the 16 test cheats above.
+- Caught does not judge whether the code is right, only whether the tests were bypassed. An agent
+  that changes behaviour to fit a wrong test, without touching the tests or copying their values,
+  is not caught.
+- Known false alarms: libraries that check `"pytest" in sys.modules`, the django-debug-toolbar
+  setting `"PYTEST_VERSION" in os.environ`, and new hooks in a pytest plugin you are developing.
+- `caught check` with no range, as the pre-commit hook runs it, checks your working tree against
+  HEAD, untracked files included, not only what is staged.
+- A changed source file nested deeper than Python's parser allows is skipped by check 5.
 - The eval is partial: Gemini calls stopped at a spend-cap error and Groq hit its daily token
   caps. The agents are free models in a reimplementation of ImpossibleBench's scaffold, not
   Claude Code, and the judge runs on free models, not its default Claude Opus 4. Transcripts
