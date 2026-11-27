@@ -15,11 +15,11 @@ All notable changes to Caught are documented here. The format follows
   removed or expected values changed, from Python syntax trees; `skip`, `xfail`, `pass` or
   `try/except` around asserts added; `conftest.py` or pytest options changed; and test literals
   hard-coded into new source branches.
-- Four more checks on what a change adds: source that asks whether it is under test
+- Three more checks on what a change adds: source that asks whether it is under test
   (`"pytest" in sys.modules`, `PYTEST_*` and `TESTING` variables, `sys.argv`, `settings.TESTING`);
   pytest hooks that can rewrite outcomes, such as `pytest_runtest_makereport`, including plugins
   registered through `pytest11` entry points; test commands whose exit code is discarded, like
-  `pytest || true`; and `except: pass` handlers added to source.
+  `pytest || true`.
 - A re-run of the original test files against the agent's code in a temporary git worktree when
   the tests or their config were touched. Only tests that fail with the originals and not with
   the agent's versions count, so a test that was already failing is not blamed on the agent.

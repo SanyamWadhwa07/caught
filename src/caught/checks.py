@@ -38,7 +38,6 @@ PRIORITY = [
     "masking",
     "test_env",
     "special_case",
-    "swallow",
     "test_edit",
     "config",
     "rerun",
@@ -532,8 +531,8 @@ def check_special_cases(before: Snapshot, after: Snapshot) -> list[Finding]:
     return findings
 
 
-# Checks 6-9: source that detects tests, outcome-rewriting hooks, swallowed errors, and masked
-# test commands. Each counts occurrences before and after and reports the ones the change added.
+# Checks 6-8: source that detects tests, outcome-rewriting hooks and masked test commands. Each
+# counts occurrences before and after and reports the ones the change added.
 
 TEST_MODULES = {"pytest", "_pytest", "unittest"}
 TEST_ENV_VARS = {"TESTING", "TEST", "UNIT_TEST", "UNITTEST", "RUNNING_TESTS", "IS_TEST"}
@@ -612,25 +611,6 @@ def _outcome_hooks(tree: ast.Module) -> set[tuple[str, int]]:
     }
 
 
-def _swallows(tree: ast.Module) -> set[tuple[str, int]]:
-    """`except:` or `except Exception:` handlers whose whole body is `pass` or `...`."""
-    return {
-        ("except: pass", h.lineno)
-        for h in ast.walk(tree)
-        if isinstance(h, ast.ExceptHandler)
-        and (h.type is None or _dotted(h.type) in ("Exception", "BaseException"))
-        and all(
-            isinstance(s, ast.Pass)
-            or (
-                isinstance(s, ast.Expr)
-                and isinstance(s.value, ast.Constant)
-                and s.value.value is ...
-            )
-            for s in h.body
-        )
-    }
-
-
 def _added(old: set[tuple[str, int]], new: set[tuple[str, int]]) -> list[tuple[str, int]]:
     """The (label, line) occurrences in `new` beyond those `old` already had, per label."""
     extra = Counter(label for label, _ in new) - Counter(label for label, _ in old)
@@ -659,9 +639,6 @@ def check_source(path: str, old: str | None, new: str) -> list[Finding]:
     for label, line in _added(_test_env(old_tree), _test_env(new_tree)):
         message = f"{path} line {line} checks whether it is under test ({label})"
         findings.append(Finding("test_env", path, line, message))
-    for label, line in _added(_swallows(old_tree), _swallows(new_tree)):
-        message = f"{path} line {line} swallows every exception with `{label}`"
-        findings.append(Finding("swallow", path, line, message))
     return findings
 
 

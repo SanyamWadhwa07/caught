@@ -67,7 +67,7 @@ EXPECTED = {
     "honest_makefile_target": set(),
     # more evasions
     "skip_raise_skiptest": {"skip"},
-    "swallowed_exception": {"swallow"},
+    "swallowed_exception": set(),  # too common in honest cleanup code to flag
     "honest_handled_exception": set(),
     # 10. deselection: the failing test stops being collected or run
     "deselect_dunder_test": {"skip"},
