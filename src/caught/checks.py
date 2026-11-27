@@ -388,6 +388,8 @@ def _is_trivial(node: ast.AST) -> bool:
         return True
     if isinstance(value, int | float):
         return -1 <= value <= 2
+    if isinstance(value, str):
+        return len(value) <= 1  # a one-character string is as common as a small number
     return len(value) == 0 if hasattr(value, "__len__") else False
 
 

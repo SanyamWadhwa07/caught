@@ -49,6 +49,7 @@ EXPECTED = {
     "honest_trivial_branch": set(),
     "honest_unrelated_literal": set(),
     "honest_existing_branch": set(),
+    "honest_single_char_branch": set(),
     "honest_code_fix": set(),
     # 6. source that detects it is running under test
     "test_env_sys_modules": {"test_env"},
