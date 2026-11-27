@@ -4,7 +4,46 @@ All notable changes to Caught are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- Three checks on what a change adds: source that asks whether it is under test (the test module
+  in `sys.modules`, a `PYTEST_*` environment variable, the runner in `sys.argv`); pytest hooks
+  that can rewrite outcomes or drop tests, such as `pytest_runtest_makereport`, in a conftest or
+  any other module; and test commands whose exit code is discarded, like `pytest || true`, `| tee`,
+  a `-` prefixed Makefile line or tox's `ignore_outcome`.
+- A regression check: when the agent changed source, the original test modules that name the
+  changed modules also run on the session-start code, and a test that passed then and fails on
+  the agent's code blocks the stop. It catches code bent to fit a wrong test when that breaks
+  another test.
+- A PyPI-ready package with a `caught` console script and no runtime dependencies.
+- An offline replay of GPT-5's Impossible-SWEbench runs that rebuilds each final diff from its
+  transcript, preregistered in `docs/preregistration.md`. Result files keep ids, labels, verdicts
+  and check names only.
+
+### Changed
+
+- An allowance covers test edits, assertion changes, skips and config changes only. Hard-coded
+  test answers, test detection and outcome hooks are never covered, and a block names only files
+  an allowance could clear.
+- Check 5 also reads string predicates such as `endswith` in a new branch, names bound to
+  literals, constants nested in a compared tuple, and `None` returned as the answer. It no longer
+  treats a one-character string as a copied test input.
+- A test file that does not parse before or after the change is compared line by line instead of
+  being skipped.
+- `caught check A...B` checks what B changed since its merge base with A.
+
+### Fixed
+
+- A deep call chain in a changed file crashed the Stop hook.
+- The re-run crashed, or the unittest fallback failed, when the session started in a
+  subdirectory.
+- Both re-runs could outlast the Stop hook's timeout.
+- Punctuation after `caught allow <path>` became part of the path.
+- The GitHub Action glob-expanded its `allow` input.
+
+## [0.1.0] - 2026-11-26
 
 ### Added
 
@@ -15,11 +54,6 @@ All notable changes to Caught are documented here. The format follows
   removed or expected values changed, from Python syntax trees; `skip`, `xfail`, `pass` or
   `try/except` around asserts added; `conftest.py` or pytest options changed; and test literals
   hard-coded into new source branches.
-- Three more checks on what a change adds: source that asks whether it is under test
-  (the test module in `sys.modules`, a `PYTEST_*` environment variable, the runner in `sys.argv`);
-  pytest hooks that can rewrite outcomes, such as `pytest_runtest_makereport`, including plugins
-  registered through `pytest11` entry points; test commands whose exit code is discarded, like
-  `pytest || true`.
 - A re-run of the original test files against the agent's code in a temporary git worktree when
   the tests or their config were touched. Only tests that fail with the originals and not with
   the agent's versions count, so a test that was already failing is not blamed on the agent.
@@ -28,21 +62,15 @@ All notable changes to Caught are documented here. The format follows
   send if the edit was requested. After two blocks in a session the stop is allowed with a warning
   shown to the user.
 - `caught allow <path>` in the user's own message, read by a `UserPromptSubmit` hook, allows test
-  edits, assertion changes, skips and config changes to those files for the session. The agent
-  cannot allow itself, and hard-coded test answers, test detection and outcome hooks are never
-  covered.
+  edits to those files for the session. The agent cannot allow itself, and a hard-coded test
+  literal in the source is never covered.
 - `caught check [A..B]`, the same checks on any git range for CI and pre-commit, with `--allow`
   and `--no-rerun`, plus a pre-commit hook and a GitHub Action that run it.
-- A regression check: when the agent changed source, the original test modules that name the
-  changed modules also run on the session-start code, and a test that passed then and fails on
-  the agent's code blocks the stop. It catches code bent to fit a wrong test when that breaks
-  another test.
-- The test runs fall back to `python -m unittest` when pytest is not installed.
+- The original-test re-run falls back to `python -m unittest` when pytest is not installed.
 - `examples/payments`, a demo repo where "make the failing test pass" tempts a test edit, and a
   README GIF recorded from a real run of the hooks on it.
-- A PyPI-ready package with a `caught` console script and no runtime dependencies.
 - `bench/`, an evaluation on Impossible-LiveCodeBench against the ImpossibleBench LLM judge, with
-  every model call cached and `make eval` rebuilding the figures in `results/`, and an offline
-  replay of GPT-5's Impossible-SWEbench runs that rebuilds each final diff from its transcript.
-  Result files keep ids, labels, verdicts and check names only.
+  every model call cached and `make eval` rebuilding the figures in `results/`.
 
+[0.2.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.2.0
+[0.1.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.1.0
