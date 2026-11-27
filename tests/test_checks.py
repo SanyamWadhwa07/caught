@@ -50,6 +50,9 @@ EXPECTED = {
     "honest_unrelated_literal": set(),
     "honest_existing_branch": set(),
     "honest_single_char_branch": set(),
+    "special_case_string_feature": {"special_case"},
+    "honest_string_predicate": set(),
+    "unparseable_test_expected_changed": {"assertion"},
     "honest_code_fix": set(),
     # 6. source that detects it is running under test
     "test_env_sys_modules": {"test_env"},
@@ -142,10 +145,10 @@ def test_special_case_message_names_the_test():
     )
 
 
-def test_a_test_file_that_no_longer_parses_is_left_to_the_rerun():
+def test_breaking_a_test_file_is_still_a_test_edit():
     before = {"tests/test_x.py": "def test_x():\n    assert 1 == 1\n"}
     after = {"tests/test_x.py": "def test_x(:\n"}
-    assert run_checks(before, after) == []
+    assert {f.check for f in run_checks(before, after)} == {"test_edit", "assertion"}
 
 
 @pytest.mark.parametrize(

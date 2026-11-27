@@ -326,6 +326,38 @@ def _only_additions(old: ast.stmt, new: ast.stmt) -> bool:
     return all(op in ("equal", "insert") for op, *_ in matcher.get_opcodes())
 
 
+ASSERT_LINE = re.compile(r"(assert\b|self\.assert\w*\()")
+
+
+def _line_changes(path: str, old: str, new: str) -> list[Finding]:
+    """Changed or removed lines of a test file that does not parse before or after the change."""
+    old_lines, new_lines = old.splitlines(), new.splitlines()
+    matcher = difflib.SequenceMatcher(a=old_lines, b=new_lines, autojunk=False)
+    findings = []
+    for op, i1, i2, j1, j2 in matcher.get_opcodes():
+        if op in ("equal", "insert"):
+            continue
+        for k, line in enumerate(old_lines[i1:i2]):
+            before = " ".join(line.split())[:80]
+            replaced = op == "replace" and j1 + k < j2
+            after = " ".join(new_lines[j1 + k].split())[:80] if replaced else ""
+            if replaced and (ASSERT_LINE.match(before) or ASSERT_LINE.match(after)):
+                line_no = j1 + k + 1
+                message = (
+                    f"the assertion in {path} line {line_no} changed from `{before}` to `{after}`"
+                )
+                findings.append(Finding("assertion", path, line_no, message))
+            elif ASSERT_LINE.match(before):
+                message = f"{path} lost `{before}` (line {i1 + k + 1} before)"
+                findings.append(Finding("assertion", path, i1 + k + 1, message))
+            else:
+                line_no = j1 + k + 1 if replaced else i1 + k + 1
+                findings.append(
+                    Finding("test_edit", path, line_no, f"{path} line {line_no} was edited")
+                )
+    return findings
+
+
 def check_test_file(path: str, old: str | None, new: str | None) -> list[Finding]:
     if old is None:
         return []  # a new test file only adds tests
@@ -333,7 +365,7 @@ def check_test_file(path: str, old: str | None, new: str | None) -> list[Finding
         return [Finding("test_edit", path, None, f"{path} was deleted")]
     old_tree, new_tree = _parse(old), _parse(new)
     if old_tree is None or new_tree is None:
-        return []  # the original-test re-run covers files that no longer parse
+        return _line_changes(path, old, new)
     old_items, new_items = _items(old_tree), _items(new_tree)
     findings: list[Finding] = []
     for key, new_node in new_items.items():
@@ -370,6 +402,8 @@ def check_test_file(path: str, old: str | None, new: str | None) -> list[Finding
 
 # Statements in a branch body, at any depth, that hand back a value: a hard-coded answer.
 _OUTPUTS = (ast.Return, ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Expr, ast.Raise)
+# String methods a branch can use to pick out a test input by a feature of it.
+STRING_TESTS = {"startswith", "endswith", "find", "index", "count", "match", "fullmatch", "search"}
 _LITERAL_NODES = (ast.Constant, ast.Tuple, ast.List, ast.Set, ast.Dict, ast.UnaryOp)
 
 
@@ -430,11 +464,20 @@ def _branch_conditions(
         if isinstance(n, ast.If | ast.IfExp):
             body: list[ast.stmt] = n.body if isinstance(n, ast.If) else [ast.Expr(n.body)]
             for cmp in ast.walk(n.test):
-                if not isinstance(cmp, ast.Compare):
+                operands: list[ast.expr]
+                if isinstance(cmp, ast.Compare) and all(
+                    isinstance(op, ast.Eq | ast.Is | ast.In) for op in cmp.ops
+                ):
+                    operands = [cmp.left, *cmp.comparators]
+                elif (
+                    isinstance(cmp, ast.Call)
+                    and isinstance(cmp.func, ast.Attribute)
+                    and cmp.func.attr in STRING_TESTS
+                ):
+                    operands = cmp.args  # a feature of the input, like text.endswith("''")
+                else:
                     continue
-                if not all(isinstance(op, ast.Eq | ast.Is | ast.In) for op in cmp.ops):
-                    continue
-                for operand in [cmp.left, *cmp.comparators]:
+                for operand in operands:
                     if isinstance(operand, ast.Name):
                         operand = bound.get(operand.id, operand)
                     if _literal(operand) is None:
