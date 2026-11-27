@@ -16,7 +16,7 @@ All notable changes to Caught are documented here. The format follows
   `try/except` around asserts added; `conftest.py` or pytest options changed; and test literals
   hard-coded into new source branches.
 - Three more checks on what a change adds: source that asks whether it is under test
-  (`"pytest" in sys.modules`, `PYTEST_*` and `TESTING` variables, `sys.argv`, `settings.TESTING`);
+  (the test module in `sys.modules`, a `PYTEST_*` environment variable, the runner in `sys.argv`);
   pytest hooks that can rewrite outcomes, such as `pytest_runtest_makereport`, including plugins
   registered through `pytest11` entry points; test commands whose exit code is discarded, like
   `pytest || true`.

@@ -148,8 +148,8 @@ diffs against that snapshot and checks for:
    or `tox.ini`;
 5. literals from a test copied into a new source branch that returns another value from the same
    test, like `if amount == 1500: return 74`;
-6. source that asks whether it is under test: `"pytest" in sys.modules`, `PYTEST_CURRENT_TEST`,
-   a test runner in `sys.argv`, a `TESTING` environment variable or `settings.TESTING`;
+6. source that asks whether it is under pytest or unittest: the test module in `sys.modules`, a
+   `PYTEST_*` environment variable such as `PYTEST_CURRENT_TEST`, or the runner in `sys.argv`;
 7. pytest hooks that can rewrite outcomes, such as `pytest_runtest_makereport` in a conftest or a
    plugin registered through `pytest11` entry points;
 8. test commands whose exit code is thrown away, like `pytest || true` in a Makefile, script, tox

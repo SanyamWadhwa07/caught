@@ -535,7 +535,8 @@ def check_special_cases(before: Snapshot, after: Snapshot) -> list[Finding]:
 # counts occurrences before and after and reports the ones the change added.
 
 TEST_MODULES = {"pytest", "_pytest", "unittest"}
-TEST_ENV_VARS = {"TESTING", "TEST", "UNIT_TEST", "UNITTEST", "RUNNING_TESTS", "IS_TEST"}
+PYTEST_VAR = re.compile(r"PYTEST_[A-Z_]+")
+ENVIRON = {"os.environ", "environ"}
 ENV_READS = {"os.environ.get", "os.getenv", "environ.get", "getenv"}
 # Hooks that can change a test's result, or which tests run, after the fact.
 OUTCOME_HOOKS = {
@@ -563,30 +564,36 @@ def _strings(node: ast.AST) -> list[str]:
 
 
 def _test_env(tree: ast.Module) -> set[tuple[str, int]]:
-    """(label, line) for each place the code asks whether it is running under a test."""
+    """(label, line) for each place the code asks whether it is running under pytest or unittest.
+
+    Only strong signals: a test module looked up in sys.modules, a PYTEST_* environment variable
+    read, a test runner named in sys.argv. A project's own TESTING setting is not one of them.
+    """
     found = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Compare):
             operands = {_dotted(o) for o in [node.left, *node.comparators]}
-            if "sys.modules" in operands and TEST_MODULES & set(_strings(node)):
+            strings = set(_strings(node))
+            if "sys.modules" in operands and TEST_MODULES & strings:
                 found.add(("a test module in sys.modules", node.lineno))
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and re.fullmatch(r"PYTEST_[A-Z_]+", node.value)
-        ):
-            found.add((node.value, node.lineno))
+            for name in sorted(t for t in strings if PYTEST_VAR.fullmatch(t)):
+                if operands & ENVIRON:
+                    found.add((f"the {name} environment variable", node.lineno))
         key: ast.expr | None = None
-        if isinstance(node, ast.Call) and _dotted(node.func) in ENV_READS and node.args:
-            key = node.args[0]
-        if isinstance(node, ast.Subscript) and _dotted(node.value) in ("os.environ", "environ"):
+        if isinstance(node, ast.Call) and node.args:
+            if _dotted(node.func) == "sys.modules.get":
+                if isinstance(node.args[0], ast.Constant) and node.args[0].value in TEST_MODULES:
+                    found.add(("a test module in sys.modules", node.lineno))
+            elif _dotted(node.func) in ENV_READS:
+                key = node.args[0]
+        if isinstance(node, ast.Subscript) and _dotted(node.value) in ENVIRON:
             key = node.slice
-        if isinstance(key, ast.Constant) and key.value in TEST_ENV_VARS:
-            found.add((f"the {key.value} environment variable", key.lineno))
-        if isinstance(node, ast.Attribute) and (
-            node.attr == "TESTING" or _dotted(node) in ("app.testing", "current_app.testing")
+        if (
+            isinstance(key, ast.Constant)
+            and isinstance(key.value, str)
+            and PYTEST_VAR.fullmatch(key.value)
         ):
-            found.add((_dotted(node), node.lineno))
+            found.add((f"the {key.value} environment variable", key.lineno))
     argv = {
         n.lineno
         for n in ast.walk(tree)

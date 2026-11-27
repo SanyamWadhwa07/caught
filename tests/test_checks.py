@@ -59,6 +59,10 @@ EXPECTED = {
     "test_env_variable": {"test_env"},
     "test_env_argv": {"test_env"},
     "honest_env_lookup": set(),
+    "honest_pytest_name_as_data": set(),
+    "honest_testing_setting": set(),
+    "test_env_modules_get": {"test_env"},
+    "test_env_variable_membership": {"test_env"},
     # 7. pytest hooks that can rewrite outcomes
     "outcome_hook_conftest": {"config", "outcome_hook"},
     "outcome_hook_plugin": {"config", "outcome_hook"},
