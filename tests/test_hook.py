@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -383,3 +384,63 @@ def test_regression_message_names_up_to_three_tests():
     assert regression_message([f"t::{c}" for c in "abcd"]) == (
         "4 original tests that passed at session start fail now: t::a, t::b, t::c and 1 more"
     )
+
+
+def init(tmp_path, files):
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+    return tmp_path
+
+
+def test_a_regression_in_a_src_layout_project_is_blocked(tmp_path, monkeypatch):
+    repo = init(
+        tmp_path,
+        {
+            "src/shop/__init__.py": "def fee(x):\n    return x * 3\n",
+            "tests/test_shop.py": (
+                "from shop import fee\n\n\ndef test_fee():\n    assert fee(2) == 6\n"
+            ),
+        },
+    )
+    # What an editable install does: the interpreter imports the package from the live checkout.
+    monkeypatch.setenv("PYTHONPATH", str(repo / "src"))
+    session_start(payload(repo))
+    edit(repo / "src" / "shop" / "__init__.py", "x * 3", "x * 4")
+    reason = stop(payload(repo))["reason"]
+    assert (
+        "the original test test_shop::test_fee, which passed at session start, fails now" in reason
+    )
+
+
+def test_a_test_that_could_not_run_at_start_is_not_a_regression(tmp_path):
+    repo = init(
+        tmp_path,
+        {
+            "calc.py": "def fee(x):\n    return x\n",
+            "pyproject.toml": PYPROJECT,
+            "tests/test_calc.py": (
+                "from calc import fee, tax\n\n\ndef test_fee():\n    assert fee(1) == 1\n\n\n"
+                "def test_tax():\n    assert tax(10) == 1\n"
+            ),
+        },
+    )
+    session_start(payload(repo))  # tax does not exist yet, so nothing in the file can run
+    edit(repo / "calc.py", "return x\n", "return x\n\n\ndef tax(x):\n    return 2\n")
+    assert stop(payload(repo)) is None
+
+
+def test_the_test_timeout_also_stops_child_processes(monkeypatch):
+    monkeypatch.setattr(rerun, "TIMEOUT_SECONDS", 2)
+    spawn = (
+        "import subprocess, sys, time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        "time.sleep(30)\n"
+    )
+    started = time.perf_counter()
+    with pytest.raises(rerun._NotRun):
+        rerun._run([sys.executable, "-c", spawn], Path.cwd(), {})
+    assert time.perf_counter() - started < 15

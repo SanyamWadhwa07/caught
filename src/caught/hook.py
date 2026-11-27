@@ -161,7 +161,7 @@ def inspect(
         findings.append(Finding("rerun", "", None, rerun_message(result.failed)))
     if result.regressed:
         findings.append(Finding("regression", "", None, regression_message(result.regressed)))
-    return findings, ""
+    return findings, result.note
 
 
 RELATED_LIMIT = 20

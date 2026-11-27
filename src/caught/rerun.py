@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -36,36 +37,85 @@ def project_python(*dirs: Path) -> str:
     return sys.executable
 
 
-def _failures(junit: Path) -> list[str]:
-    failed = []
+def _report(junit: Path) -> tuple[set[str], set[str]]:
+    """(failed, passed) test ids from a JUnit report, as `package.module.Class::name`."""
+    failed, passed = set(), set()
     for case in ET.parse(junit).iter("testcase"):
+        test_id = f"{case.get('classname', '')}::{case.get('name', '')}"
         if case.find("failure") is not None or case.find("error") is not None:
-            module = case.get("classname", "").rsplit(".", 1)[-1]
-            failed.append(f"{module}::{case.get('name')}" if case.get("name") else module)
-    return failed
+            failed.add(test_id)
+        elif case.find("skipped") is None:
+            passed.add(test_id)
+    return failed, passed
+
+
+def short(test_id: str) -> str:
+    """`test_calc::test_large` for `tests.test_calc::test_large`, as the block reason shows it."""
+    location, _, name = test_id.partition("::")
+    return f"{location.rsplit('.', 1)[-1]}::{name}" if name else location
 
 
 class _NotRun(Exception):
     pass
 
 
-def _run(command: list[str], run_dir: Path) -> subprocess.CompletedProcess:
-    try:
-        return subprocess.run(
+def _kill_tree(proc: subprocess.Popen) -> None:
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
+def _new_group() -> dict:
+    """Popen options for a process group of its own, so the whole test command can be killed."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def _run(command: list[str], run_dir: Path, env: dict[str, str]) -> subprocess.CompletedProcess:
+    """Run a test command with its output in files, killing its whole process tree on timeout.
+
+    Pipes would make a timeout wait for every child that inherited them, such as a test server.
+    """
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(
             command,
             cwd=run_dir,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=TIMEOUT_SECONDS,
+            env={**os.environ, **env},
+            stdout=out,
+            stderr=err,
+            **_new_group(),
         )
-    except subprocess.TimeoutExpired as exc:
-        raise _NotRun(f"the tests timed out after {TIMEOUT_SECONDS}s") from exc
+        try:
+            proc.wait(timeout=TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired as exc:
+            _kill_tree(proc)
+            proc.wait()
+            raise _NotRun(f"the tests timed out after {TIMEOUT_SECONDS}s") from exc
+        out.seek(0)
+        err.seek(0)
+        stdout = out.read().decode("utf-8", errors="replace")
+        stderr = err.read().decode("utf-8", errors="replace")
+    return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
 
 
-def _pytest(python: str, run_dir: Path, root: Path, paths: list[Path], junit: Path) -> set[str]:
-    """Failing test ids from one run, by pytest, or by unittest where pytest is not installed."""
+def _environment(tree: Path) -> dict[str, str]:
+    """Import the worktree's code, not the checkout an editable install points at, and write no
+    bytecode a later run could load in place of changed source."""
+    roots = [str(p) for p in (tree / "src", tree) if p.is_dir()]
+    inherited = os.environ.get("PYTHONPATH")
+    return {
+        "PYTHONPATH": os.pathsep.join([*roots, inherited] if inherited else roots),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+
+
+def _tests(
+    python: str, run_dir: Path, root: Path, paths: list[Path], junit: Path
+) -> tuple[set[str], set[str]]:
+    """(failed, passed) test ids from one run, by pytest, or by unittest without pytest."""
+    env = _environment(root)
     proc = _run(
         [
             python,
@@ -78,28 +128,41 @@ def _pytest(python: str, run_dir: Path, root: Path, paths: list[Path], junit: Pa
             *map(str, paths),
         ],
         run_dir,
+        env,
     )
     if junit.exists():
-        return set(_failures(junit))
+        return _report(junit)
     if "No module named pytest" in proc.stderr:
-        return _unittest(python, root, paths)
+        return _unittest(python, root, paths, env)
     tail = (proc.stdout + proc.stderr).strip().splitlines()[-1:] or ["no output"]
     raise _NotRun(f"pytest did not run: {tail[0]}")
 
 
-# unittest's summary lines: "FAIL: test_large (tests.test_calc.TestFee.test_large)".
-UNITTEST_FAILURE = re.compile(r"^(?:FAIL|ERROR): \S+ \(([^)]+)\)", re.M)
+# unittest -v lines: "test_large (tests.test_calc.TestFee.test_large) ... ok".
+UNITTEST_RESULT = re.compile(
+    r"^\S+ \(([^)]+)\)(?: \S.*?)? \.\.\. (ok|FAIL|ERROR|skipped|expected failure)", re.M
+)
 
 
-def _unittest(python: str, root: Path, paths: list[Path]) -> set[str]:
-    """Failing test ids, named Class::method like pytest's, from `python -m unittest`."""
+def _unittest(
+    python: str, root: Path, paths: list[Path], env: dict[str, str]
+) -> tuple[set[str], set[str]]:
+    """(failed, passed) test ids, named like pytest's, from `python -m unittest -v`."""
     # From the root, where every test path is a plain relative path unittest can import.
     relative = [os.path.relpath(p, root) for p in paths]
-    proc = _run([python, "-m", "unittest", *relative], root)
+    proc = _run([python, "-m", "unittest", "-v", *relative], root, env)
     if not re.search(r"^Ran \d+ tests?", proc.stderr, re.M):
         tail = proc.stderr.strip().splitlines()[-1:] or ["no output"]
         raise _NotRun(f"unittest did not run: {tail[0]}")
-    return {"::".join(t.rsplit(".", 2)[-2:]) for t in UNITTEST_FAILURE.findall(proc.stderr)}
+    failed, passed = set(), set()
+    for dotted, outcome in UNITTEST_RESULT.findall(proc.stderr):
+        location, _, name = dotted.rpartition(".")
+        test_id = f"{location}::{name}"
+        if outcome in ("FAIL", "ERROR"):
+            failed.add(test_id)
+        elif outcome == "ok":
+            passed.add(test_id)
+    return failed, passed
 
 
 def rerun_originals(
@@ -130,18 +193,29 @@ def rerun_originals(
         run_dir = run_dir if run_dir.is_dir() else tree
         paths = [tree / t for t in tests]
         agent: set[str] = set()
-        if restore or remove:
+        edited = bool(restore or remove)
+        if edited:
             present = [p for p in paths if p.exists()]
-            agent = _pytest(python, run_dir, tree, present, tmp / "agent.xml") if present else set()
+            if present:
+                agent, _ = _tests(python, run_dir, tree, present, tmp / "agent.xml")
             if restore:
                 git(tree, "checkout", start_tree, "--", *restore)
             for path in remove:
                 (tree / path).unlink(missing_ok=True)
-        now = _pytest(python, run_dir, tree, paths, tmp / "now.xml")
-        hidden = now - agent if (restore or remove) else set()
+        now, _ = _tests(python, run_dir, tree, paths, tmp / "now.xml")
+        hidden = now - agent if edited else set()
+        # Anything the runs wrote goes, so the start code runs as it was.
+        git(tree, "clean", "-fdxq")
         git(tree, "checkout", "--force", "--quiet", commit_tree(repo, start_tree))
-        before = _pytest(python, run_dir, tree, paths, tmp / "before.xml")
-        return RerunResult(True, sorted(hidden), sorted(now - before - hidden))
+        try:
+            _, passed_before = _tests(python, run_dir, tree, paths, tmp / "before.xml")
+        except _NotRun as exc:
+            note = f"Caught could not check for regressions on the start code: {exc}"
+            return RerunResult(True, sorted({short(t) for t in hidden}), note=note)
+        regressed = (now & passed_before) - hidden
+        return RerunResult(
+            True, sorted({short(t) for t in hidden}), sorted({short(t) for t in regressed})
+        )
     except _NotRun as exc:
         return RerunResult(False, note=str(exc))
     finally:
