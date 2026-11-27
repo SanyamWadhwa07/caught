@@ -32,7 +32,7 @@ caught = "caught.cli:main"
 
 [dependency-groups]
 demo = ["pillow>=13.0.0"]
-dev = ["pytest>=8", "ruff>=0.15"]
+dev = ["mypy>=2.4.1", "pytest>=8", "ruff>=0.15"]
 eval = ["pyarrow>=26.0.1", "python-dotenv>=1.2.4"]
 
 [build-system]
@@ -46,6 +46,10 @@ include = ["src", "README.md", "LICENSE", "CHANGELOG.md"]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = ["--ignore=tests/fixtures"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.11"
 
 [tool.ruff]
 line-length = 100

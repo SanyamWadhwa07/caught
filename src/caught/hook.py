@@ -59,11 +59,17 @@ def session_start(payload: dict) -> None:
         p: sha for p, sha in list_files(repo, tree).items() if is_test_file(p) or is_config_file(p)
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    state = {"head": head(repo), "tree": tree, "hashes": hashes, "blocks": 0, "stops": []}
+    state: dict[str, object] = {
+        "head": head(repo),
+        "tree": tree,
+        "hashes": hashes,
+        "blocks": 0,
+        "stops": [],
+    }
     path.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
-def is_allowed(path: str, allowed: list[str]) -> bool:
+def is_allowed(path: str, allowed: tuple[str, ...] | list[str]) -> bool:
     """Whether the user allowed edits to `path`: an exact path, a directory, or a glob."""
     return any(
         path == a or path.startswith(a.rstrip("/") + "/") or fnmatch(path, a) for a in allowed
@@ -99,7 +105,7 @@ def inspect(
     repo: Path,
     cwd: Path,
     start_tree: str,
-    allowed: list[str] = (),
+    allowed: tuple[str, ...] | list[str] = (),
     end_tree: str | None = None,
     rerun: bool = True,
 ) -> tuple[list[Finding], str]:

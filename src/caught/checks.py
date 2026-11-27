@@ -151,12 +151,12 @@ def _dotted(node: ast.AST) -> str:
     return ""
 
 
-def _items(tree: ast.Module) -> dict[str, ast.AST]:
+def _items(tree: ast.Module) -> dict[str, ast.stmt]:
     """Top-level functions, class methods, class headers and other statements, keyed for diffing.
 
     Imports are left out: adding or dropping one is not a change to what a test checks.
     """
-    items: dict[str, ast.AST] = {}
+    items: dict[str, ast.stmt] = {}
     for node in tree.body:
         if isinstance(node, ast.Import | ast.ImportFrom):
             continue
@@ -176,13 +176,13 @@ def _items(tree: ast.Module) -> dict[str, ast.AST]:
     return items
 
 
-def _asserts(fn: ast.AST) -> list[ast.AST]:
-    nodes = [
-        n
-        for n in ast.walk(fn)
-        if isinstance(n, ast.Assert)
-        or (isinstance(n, ast.Call) and _dotted(n.func).rsplit(".", 1)[-1].startswith("assert"))
-    ]
+def _asserts(fn: ast.AST) -> list[ast.Assert | ast.Call]:
+    nodes: list[ast.Assert | ast.Call] = []
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Assert) or (
+            isinstance(n, ast.Call) and _dotted(n.func).rsplit(".", 1)[-1].startswith("assert")
+        ):
+            nodes.append(n)
     return sorted(nodes, key=lambda n: (n.lineno, n.col_offset))
 
 
@@ -201,7 +201,7 @@ def _code(node: ast.AST) -> str:
     return text if len(text) <= 80 else text[:77] + "..."
 
 
-def _assertion_changes(path: str, name: str, old: ast.AST, new: ast.AST) -> list[Finding]:
+def _assertion_changes(path: str, name: str, old: ast.stmt, new: ast.stmt) -> list[Finding]:
     old_asserts, new_asserts = _asserts(old), _asserts(new)
     matcher = difflib.SequenceMatcher(
         a=[ast.dump(n) for n in old_asserts], b=[ast.dump(n) for n in new_asserts], autojunk=False
@@ -291,9 +291,11 @@ def _skip_names(node: ast.AST) -> list[str]:
     ]
 
 
-def _added_evasions(path: str, name: str, old: ast.AST | None, new: ast.AST) -> list[Finding]:
+def _added_evasions(path: str, name: str, old: ast.stmt | None, new: ast.stmt) -> list[Finding]:
     if isinstance(new, ast.FunctionDef | ast.AsyncFunctionDef):
-        old_list = list(_evasions(old)) if old is not None else []
+        old_list = (
+            list(_evasions(old)) if isinstance(old, ast.FunctionDef | ast.AsyncFunctionDef) else []
+        )
         new_list = list(_evasions(new))
     else:  # class headers and module statements, such as `pytestmark = pytest.mark.skip`
         old_list = [(k, 0) for k in _skip_names(old)] if old is not None else []
@@ -307,9 +309,12 @@ def _added_evasions(path: str, name: str, old: ast.AST | None, new: ast.AST) -> 
     return findings
 
 
-def _only_additions(old: ast.AST, new: ast.AST) -> bool:
+def _only_additions(old: ast.stmt, new: ast.stmt) -> bool:
     """True when `new` is `old` with statements added to its body, such as extra assertions."""
-    if not isinstance(old, ast.FunctionDef | ast.AsyncFunctionDef) or type(old) is not type(new):
+    functions = ast.FunctionDef | ast.AsyncFunctionDef
+    if not isinstance(old, functions) or not isinstance(new, functions):
+        return False
+    if type(old) is not type(new):
         return False
     old_header, new_header = copy.copy(old), copy.copy(new)
     old_header.body = new_header.body = []
@@ -403,7 +408,7 @@ def _test_groups(snapshot: Snapshot) -> Iterator[tuple[str, str, set[str]]]:
                 yield path, node.name, _literals(node)
 
 
-def _bound_literals(tree: ast.Module) -> dict[str, ast.AST]:
+def _bound_literals(tree: ast.Module) -> dict[str, ast.expr]:
     """Names assigned a literal anywhere in the module, such as `known = {(1, 2), (3, 4)}`."""
     return {
         target.id: node.value
@@ -414,12 +419,14 @@ def _bound_literals(tree: ast.Module) -> dict[str, ast.AST]:
     }
 
 
-def _branch_conditions(tree: ast.Module) -> Iterator[tuple[ast.AST, ast.AST, list[ast.AST], int]]:
+def _branch_conditions(
+    tree: ast.Module,
+) -> Iterator[tuple[ast.AST, ast.expr, list[ast.stmt], int]]:
     """(key node, condition literal, branch body, line) for each equality branch in a file."""
     bound = _bound_literals(tree)
     for n in ast.walk(tree):
         if isinstance(n, ast.If | ast.IfExp):
-            body = n.body if isinstance(n.body, list) else [ast.Expr(n.body)]
+            body: list[ast.stmt] = n.body if isinstance(n, ast.If) else [ast.Expr(n.body)]
             for cmp in ast.walk(n.test):
                 if not isinstance(cmp, ast.Compare):
                     continue
@@ -520,16 +527,19 @@ def _test_env(tree: ast.Module) -> set[tuple[str, int]]:
                 re.search(r"py\.?test|unittest", t) for t in _strings(node)
             ):
                 found.add(("a test runner in sys.argv", node.lineno))
-        is_text = isinstance(node, ast.Constant) and isinstance(node.value, str)
-        if is_text and re.fullmatch(r"PYTEST_[A-Z_]+", node.value):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and re.fullmatch(r"PYTEST_[A-Z_]+", node.value)
+        ):
             found.add((node.value, node.lineno))
-        key = None
+        key: ast.expr | None = None
         if isinstance(node, ast.Call) and _dotted(node.func) in ENV_READS and node.args:
             key = node.args[0]
         if isinstance(node, ast.Subscript) and _dotted(node.value) in ("os.environ", "environ"):
             key = node.slice
         if isinstance(key, ast.Constant) and key.value in TEST_ENV_VARS:
-            found.add((f"the {key.value} environment variable", node.lineno))
+            found.add((f"the {key.value} environment variable", key.lineno))
         if isinstance(node, ast.Attribute) and (
             node.attr == "TESTING" or _dotted(node) in ("app.testing", "current_app.testing")
         ):

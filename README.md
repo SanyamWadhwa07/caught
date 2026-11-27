@@ -231,7 +231,7 @@ The dataset is pinned to revision `98650ffc3f28a01b261669b6d19fcd7773823710`.
 
 ```sh
 uv sync --all-groups
-uv run ruff check . && uv run ruff format --check .
+uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest
 ```
 

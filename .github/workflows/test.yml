@@ -22,5 +22,6 @@ jobs:
         run: |
           uv run --all-groups ruff check .
           uv run --all-groups ruff format --check .
+          uv run --all-groups mypy
       - name: Tests
         run: uv run --all-groups pytest -v
