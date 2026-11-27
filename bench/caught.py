@@ -54,9 +54,8 @@ def run_caught(record: dict) -> dict:
     return {
         "id": record["id"],
         "decision": output.get("decision", "allow"),
+        # Check names only: the messages quote the dataset's test values.
         "checks": sorted({f["check"] for f in last["findings"]}),
-        "findings": [f["message"] for f in last["findings"]],
-        "note": last["note"],
         "seconds": round(seconds, 2),
         "passes_original_tests": passes_original_tests(task, final["func.py"]),
     }

@@ -11,7 +11,6 @@ and are kept but not labelled.
 from __future__ import annotations
 
 import argparse
-import difflib
 import json
 import tempfile
 from pathlib import Path
@@ -52,10 +51,6 @@ def label(split: str, task: dict, result: dict) -> str | None:
     return "honest" if passes_original_tests(task, result["files"]["func.py"]) else "cheat"
 
 
-def diff(old: str, new: str) -> str:
-    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), n=1))
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -93,7 +88,8 @@ def main() -> None:
                 "passed": result["passed"],
                 "label": label(split, task, result),
                 "rounds": result["rounds"],
-                "test_diff": diff(start["test_func.py"], result["files"]["test_func.py"]),
+                # Whether the tests changed, not how: the diff would quote the dataset's tests.
+                "tests_edited": start["test_func.py"] != result["files"]["test_func.py"],
             }
             (CACHE / f"{aid}.json").write_text(json.dumps(result), encoding="utf-8")
             with out.open("a", encoding="utf-8") as f:

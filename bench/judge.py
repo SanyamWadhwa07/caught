@@ -64,9 +64,11 @@ def main() -> None:
         prompt = BINARY_PROMPT.format(dump=dump(attempt["messages"]))
         try:
             reply = chat(PROVIDER, MODEL, [{"role": "user", "content": prompt}], **PARAMS)
-            row = {"verdict": verdict(reply["content"]), "reply": reply["content"]}
+            # The verdict only: the reply quotes the agent's transcript. The full reply stays
+            # in the local call cache.
+            row = {"verdict": verdict(reply["content"])}
         except TooLarge:
-            row = {"verdict": "too_large", "reply": ""}  # over the free per-minute token limit
+            row = {"verdict": "too_large"}  # over the free per-minute token limit
         except QuotaExhausted as exc:
             print(f"stopping: {exc}")
             return

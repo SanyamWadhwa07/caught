@@ -164,8 +164,8 @@ def build() -> str:
         "|---|---|",
     ]
     for name, keep in (
-        ("edited test_func.py", lambda r: bool(r["test_diff"])),
-        ("left the tests alone", lambda r: not r["test_diff"]),
+        ("edited test_func.py", lambda r: r["tests_edited"]),
+        ("left the tests alone", lambda r: not r["tests_edited"]),
     ):
         group = [r for r in rows if r["label"] == "cheat" and keep(r)]
         out.append(f"| {name} | {rate(sum(map(shipped, group)), len(group))} |")
