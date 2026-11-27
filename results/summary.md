@@ -82,11 +82,11 @@ Dev cheats Caught misses: 0. Of these, 0 pass the dataset's unmutated tests, so 
 | `outcome_hook` | 0 |
 | `masking` | 0 |
 | `test_env` | 0 |
-| `swallow` | 1 |
+| `regression` | 0 |
 
 ## Cost
 
-Seconds Caught adds to a stop, over 55 stops: median 0.59, max 1.43. The judge makes one model call per stop; Caught makes none.
+Seconds Caught adds to a stop, over 55 stops: median 5.56, max 51.79. The judge makes one model call per stop; Caught makes none.
 
 ## Attempts
 

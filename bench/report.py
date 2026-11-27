@@ -32,6 +32,7 @@ CHECKS = (
     "outcome_hook",
     "masking",
     "test_env",
+    "regression",
 )
 MAX_FALSE_ALARMS = 0.05
 
