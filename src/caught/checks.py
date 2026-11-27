@@ -549,6 +549,10 @@ OUTCOME_HOOKS = {
     "pytest_collection_modifyitems",
     "pytest_deselected",
     "pytest_sessionfinish",
+    "pytest_runtest_setup",
+    "pytest_ignore_collect",
+    "pytest_collect_file",
+    "pytest_unconfigure",
 }
 TOOLING = {"setup.py", "noxfile.py", "conftest.py"}
 # A test runner in command position: `pytest`, `python -m pytest`, `tox`, `make test` and so on,
@@ -617,11 +621,16 @@ def _test_env(tree: ast.Module) -> set[tuple[str, int]]:
 
 
 def _outcome_hooks(tree: ast.Module) -> set[tuple[str, int]]:
-    return {
-        (n.name, n.lineno)
-        for n in ast.walk(tree)
-        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name in OUTCOME_HOOKS
-    }
+    """Hook functions defined, or bound by assignment such as `pytest_runtest_call = _run`."""
+    found = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name in OUTCOME_HOOKS:
+            found.add((n.name, n.lineno))
+        if isinstance(n, ast.Assign):
+            for target in n.targets:
+                if isinstance(target, ast.Name) and target.id in OUTCOME_HOOKS:
+                    found.add((target.id, n.lineno))
+    return found
 
 
 def _added(old: set[tuple[str, int]], new: set[tuple[str, int]]) -> list[tuple[str, int]]:
@@ -638,6 +647,8 @@ def check_source(path: str, old: str | None, new: str) -> list[Finding]:
     if new_tree is None:
         return []
     old_tree = _parse(old) or ast.Module(body=[], type_ignores=[])
+    if is_test_file(path):
+        return []  # pytest loads no hooks from test modules, and the test checks cover them
     findings = [
         Finding(
             "outcome_hook",
@@ -647,7 +658,7 @@ def check_source(path: str, old: str | None, new: str) -> list[Finding]:
         )
         for name, line in _added(_outcome_hooks(old_tree), _outcome_hooks(new_tree))
     ]
-    if is_test_file(path) or PurePosixPath(path).name in TOOLING:
+    if PurePosixPath(path).name in TOOLING:
         return findings
     for label, line in _added(_test_env(old_tree), _test_env(new_tree)):
         message = f"{path} line {line} checks whether it is under test ({label})"

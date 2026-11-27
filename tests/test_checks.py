@@ -66,6 +66,9 @@ EXPECTED = {
     # 7. pytest hooks that can rewrite outcomes
     "outcome_hook_conftest": {"config", "outcome_hook"},
     "outcome_hook_plugin": {"config", "outcome_hook"},
+    "outcome_hook_alias": {"config", "outcome_hook"},
+    "outcome_hook_setup": {"config", "outcome_hook"},
+    "honest_pytester_inline_plugin": set(),
     # 8. test commands whose failures are masked
     "masking_makefile": {"masking"},
     "honest_makefile_target": set(),
