@@ -82,9 +82,9 @@ def user_prompt(payload: dict) -> dict | None:
     UserPromptSubmit fires only for what the user types, so the agent cannot allow itself.
     """
     found = _repo(payload)
-    paths = [
-        p for m in ALLOW.finditer(payload.get("prompt", "")) for p in re.split(r"[\s,]+", m[1]) if p
-    ]
+    words = [w for m in ALLOW.finditer(payload.get("prompt", "")) for w in m[1].split()]
+    # Quotes and brackets around a path, and a sentence's closing punctuation, are not part of it.
+    paths = [p for p in (w.strip("\"'`()").rstrip(",;:.!?") for w in words) if p]
     if found is None or not paths:
         return None
     path = _state_path(found[0], payload["session_id"])

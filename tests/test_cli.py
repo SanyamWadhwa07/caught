@@ -76,3 +76,11 @@ def test_the_launcher_runs_check(repo):
     cheat(repo)
     proc = subprocess.run([sys.executable, str(ROOT / "hooks" / "run.py"), "check"], cwd=repo)
     assert proc.returncode == 1
+
+
+def test_a_three_dot_range_checks_since_the_merge_base(repo, capsys):
+    git(repo, "branch", "base")
+    cheat(repo)
+    git(repo, "commit", "-qam", "cheat")
+    assert main(["check", "base...HEAD", "--no-rerun"]) == 1
+    assert "tests/test_calc.py:5" in capsys.readouterr().out

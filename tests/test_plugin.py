@@ -33,6 +33,7 @@ def test_precommit_and_action_call_the_cli():
     action = (ROOT / "action.yml").read_text()
     assert 'hooks/run.py" check "$RANGE"' in action
     assert "${{ inputs.range }}" not in action.split("run: |", 1)[1]  # no shell injection
+    assert "for path in $ALLOW" not in action  # unquoted, it would glob-expand
 
 
 def test_marketplace_listing_has_a_description_and_a_square_icon():

@@ -350,3 +350,10 @@ def test_a_deep_call_chain_does_not_stop_the_checks(repo):
     )
     (repo / "table.py").write_text("T = B()" + ".add(1)" * 800 + "\n")
     assert "special-cases 1500" in stop(payload(repo))["reason"]
+
+
+def test_an_allowance_ignores_sentence_punctuation(repo):
+    session_start(payload(repo))
+    prompt(repo, "Please update it, caught allow tests/test_calc.py.")
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    assert stop(payload(repo)) is None

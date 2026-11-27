@@ -33,12 +33,17 @@ def check(args: argparse.Namespace) -> int:
         print("caught: not in a git repository", file=sys.stderr)
         return 2
     repo = top.resolve()
-    start, _, end = (args.range or "HEAD").partition("..")
+    spec = args.range or "HEAD"
+    since_fork = "..." in spec
+    start, _, end = spec.partition("...") if since_fork else spec.partition("..")
     try:
+        if since_fork:  # A...B: what B changed since it forked from A, as git diff A...B shows
+            start = git(repo, "merge-base", start or "HEAD", end or "HEAD")
         start_tree = _tree(repo, start or "HEAD")
         end_tree = _tree(repo, end) if end else snapshot_tree(repo)
-    except ValueError as exc:
-        print(f"caught: {exc}", file=sys.stderr)
+    except (ValueError, subprocess.CalledProcessError) as exc:
+        message = str(exc) if isinstance(exc, ValueError) else f"no merge base for {spec}"
+        print(f"caught: {message}", file=sys.stderr)
         return 2
     findings, note = inspect(repo, cwd, start_tree, args.allow, end_tree, not args.no_rerun)
     for f in findings:
