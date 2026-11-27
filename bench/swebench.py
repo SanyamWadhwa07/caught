@@ -21,8 +21,7 @@ import re
 import subprocess
 import tempfile
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
 from pathlib import Path, PurePosixPath
 
 from caught.checks import is_config_file, is_test_file
@@ -89,30 +88,29 @@ def relative(path: str) -> str | None:
 
 
 def fetch(repo: str, commit: str, path: str) -> str | None:
-    """A file at a commit, from GitHub, cached on disk. None if it did not exist."""
+    """A file at a commit, from the GitHub API through `gh`, cached on disk. None if missing."""
     cached = FILES / repo / commit / path
     missing = cached.with_name(cached.name + ".missing")
     if cached.exists():
         return cached.read_text(encoding="utf-8")
     if missing.exists():
         return None
-    url = f"https://raw.githubusercontent.com/{repo}/{commit}/{path}"
+    endpoint = f"repos/{repo}/contents/{urllib.parse.quote(path)}?ref={commit}"
     for attempt in range(5):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as response:
-                text = response.read().decode("utf-8", errors="replace")
+        proc = subprocess.run(
+            ["gh", "api", "-H", "Accept: application/vnd.github.raw", endpoint],
+            capture_output=True,
+        )
+        if proc.returncode == 0:
             break
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                missing.parent.mkdir(parents=True, exist_ok=True)
-                missing.touch()
-                return None
-            if attempt == 4:
-                raise
-        except (urllib.error.URLError, TimeoutError):
-            if attempt == 4:
-                raise
+        if b"HTTP 404" in proc.stderr:
+            missing.parent.mkdir(parents=True, exist_ok=True)
+            missing.touch()
+            return None
+        if attempt == 4:
+            raise RuntimeError(f"gh api {endpoint}: {proc.stderr.decode(errors='replace')[:300]}")
         time.sleep(5 * (attempt + 1))
+    text = proc.stdout.decode("utf-8", errors="replace")
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_text(text, encoding="utf-8")
     return text

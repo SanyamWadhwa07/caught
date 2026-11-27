@@ -73,7 +73,7 @@ commit tagged `checks-frozen`, and the scoring commit is the next one.
 ## Deviations
 
 1. **2026-11-27, before any run was scored: files instead of a clone.** The replay fetches each
-   file it needs at `base_commit` from `raw.githubusercontent.com` (the `test_patch` files and
+   file it needs at `base_commit` through the GitHub contents API (the `test_patch` files and
    every file the run edits) instead of checking out a blobless clone. The diff Caught sees is the
    same for those files. The one difference: check 5 collects test literals from the test files in
    the scratch repo, which here are the `test_patch` files and any test file the run edited, not
