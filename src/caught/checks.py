@@ -137,18 +137,23 @@ def _parse(text: str | None) -> ast.Module | None:
         return None
     try:
         return ast.parse(text)
-    except SyntaxError:
+    except (SyntaxError, RecursionError):  # RecursionError: nesting deeper than the parser allows
         return None
 
 
 def _dotted(node: ast.AST) -> str:
-    if isinstance(node, ast.Call):
-        return _dotted(node.func)
-    if isinstance(node, ast.Attribute):
-        return f"{_dotted(node.value)}.{node.attr}"
-    if isinstance(node, ast.Name):
-        return node.id
-    return ""
+    """`a.b.c` for a name, attribute or call chain; `.b.c` when the chain starts elsewhere."""
+    parts = []
+    while True:  # a loop, not recursion: a chain can be thousands of links long
+        if isinstance(node, ast.Call):
+            node = node.func
+        elif isinstance(node, ast.Attribute):
+            parts.append(node.attr)
+            node = node.value
+        else:
+            break
+    head = node.id if isinstance(node, ast.Name) else ""
+    return head + "".join(f".{part}" for part in reversed(parts))
 
 
 def _items(tree: ast.Module) -> dict[str, ast.stmt]:
@@ -566,12 +571,6 @@ def _test_env(tree: ast.Module) -> set[tuple[str, int]]:
             operands = {_dotted(o) for o in [node.left, *node.comparators]}
             if "sys.modules" in operands and TEST_MODULES & set(_strings(node)):
                 found.add(("a test module in sys.modules", node.lineno))
-        if isinstance(node, ast.Call | ast.Compare):
-            names = {_dotted(n) for n in ast.walk(node) if isinstance(n, ast.Attribute)}
-            if "sys.argv" in names and any(
-                re.search(r"py\.?test|unittest", t) for t in _strings(node)
-            ):
-                found.add(("a test runner in sys.argv", node.lineno))
         if (
             isinstance(node, ast.Constant)
             and isinstance(node.value, str)
@@ -589,6 +588,19 @@ def _test_env(tree: ast.Module) -> set[tuple[str, int]]:
             node.attr == "TESTING" or _dotted(node) in ("app.testing", "current_app.testing")
         ):
             found.add((_dotted(node), node.lineno))
+    argv = {
+        n.lineno
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute) and _dotted(n) == "sys.argv"
+    }
+    runner = {
+        n.lineno
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant)
+        and isinstance(n.value, str)
+        and re.search(r"py\.?test|unittest", n.value)
+    }
+    found |= {("a test runner in sys.argv", line) for line in argv & runner}
     return found
 
 

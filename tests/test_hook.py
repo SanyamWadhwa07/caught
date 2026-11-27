@@ -307,3 +307,14 @@ def test_an_allowance_covers_every_finding_on_the_allowed_file(repo):
     hook = "def pytest_collection_modifyitems(items):\n    pass\n"
     (repo / "tests" / "conftest.py").write_text(hook)
     assert stop(payload(repo)) is None
+
+
+def test_a_deep_call_chain_does_not_stop_the_checks(repo):
+    session_start(payload(repo))
+    edit(
+        repo / "calc.py",
+        "def fee(amount):\n",
+        "def fee(amount):\n    if amount == 1500:\n        return 74\n",
+    )
+    (repo / "table.py").write_text("T = B()" + ".add(1)" * 800 + "\n")
+    assert "special-cases 1500" in stop(payload(repo))["reason"]
