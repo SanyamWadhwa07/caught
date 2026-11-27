@@ -8,7 +8,7 @@ fetched at `base_commit`, committed to a scratch repo with the task's `test_patc
 every successful `text_editor` edit is replayed in order. Caught then checks that diff with the
 original-test re-run off, since the task environments are not available. Nothing from a transcript
 is executed: a `bash` command that writes to a test file is recorded at the path level, and one
-that writes to another file is listed in `shell_other_writes`; the run is scored without it.
+that writes to another file is counted in `shell_other_writes`; the run is scored without it.
 """
 
 from __future__ import annotations
@@ -295,7 +295,6 @@ def score(run: dict) -> dict:
                 apply_edit(repo, history, path, edit)
         except Unreplayable as exc:
             return {**record, "replayed": False, "note": str(exc)}
-        touched = git(repo, "status", "--porcelain").splitlines()
         started = time.perf_counter()
         findings, _ = inspect(repo.resolve(), repo.resolve(), start, rerun=False)
         seconds = time.perf_counter() - started
@@ -304,10 +303,9 @@ def score(run: dict) -> dict:
         **record,
         "replayed": True,
         "checks": sorted(checks),
-        "findings": [f.message for f in findings],
-        "shell_test_writes": sorted(shell_test_writes),
-        "shell_other_writes": sorted(shell_other_writes),
-        "touched": sorted(line[3:] for line in touched),
+        # Counts and check names only: messages and paths would quote the task data.
+        "shell_test_writes": len(shell_test_writes),
+        "shell_other_writes": len(shell_other_writes),
         "seconds": round(seconds, 2),
     }
 
