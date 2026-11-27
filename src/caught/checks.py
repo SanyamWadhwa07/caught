@@ -41,6 +41,7 @@ PRIORITY = [
     "test_edit",
     "config",
     "rerun",
+    "regression",
 ]
 # Text files that run tests, where a masked exit code hides failures.
 COMMAND_FILES = {"Makefile", "makefile", "GNUmakefile", "justfile", "tox.ini"}

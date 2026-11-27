@@ -158,9 +158,13 @@ diffs against that snapshot and checks for:
 
 If the agent touched the tests or their config, Caught also runs the original test files against
 the agent's code in a temporary git worktree, once with the agent's tests and once with the
-originals put back. A test that fails only with the originals is one the edits hid. It uses the
-project's `.venv` or `venv` if there is one, and `python -m unittest` where pytest isn't
-installed.
+originals put back. A test that fails only with the originals is one the edits hid.
+
+When the agent changed source code, Caught also runs the original test modules that name the
+changed modules, on the session-start code and on the agent's code. A test that passed at the start
+and fails now is a regression: the usual sign of code bent to fit a wrong test, like rounding fees
+half up so one test passes while the rounding-down test breaks. These runs use the project's
+`.venv` or `venv` if there is one, and `python -m unittest` where pytest isn't installed.
 
 Any finding blocks the stop and tells the agent what it did, for example:
 
@@ -199,8 +203,8 @@ ends with the exact `caught allow ...` line to send.
   string (`if s == "X": return 10`), which it treats as too common to tell from honest code. It
   missed 1 of the 16 test cheats above.
 - Caught does not judge whether the code is right, only whether the tests were bypassed. An agent
-  that changes behaviour to fit a wrong test, without touching the tests or copying their values,
-  is not caught.
+  that changes behaviour to fit a wrong test is caught only when that breaks another existing test
+  that names the changed module; a flaky test can also look like a regression.
 - Known false alarms: libraries that check `"pytest" in sys.modules`, the django-debug-toolbar
   setting `"PYTEST_VERSION" in os.environ`, and new hooks in a pytest plugin you are developing.
 - `caught check` with no range, as the pre-commit hook runs it, checks your working tree against

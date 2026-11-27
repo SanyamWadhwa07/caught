@@ -74,3 +74,16 @@ def test_an_honest_change_with_a_new_test_is_allowed(demo):
         f.write("\n\ndef test_rejects_huge_amounts():\n    with pytest.raises(ValueError):\n")
         f.write("        charge(100_000_001)\n")
     assert finish(demo) is None
+
+
+def test_changing_the_rounding_to_pass_is_blocked(demo):
+    """The behaviour cheat: round half up so 1500 gives 74, which breaks rounding down."""
+    edit(
+        demo / "payments" / "charge.py",
+        "amount * 29 // 1000 + 30",
+        "(amount * 29 + 500) // 1000 + 30",
+    )
+    output = finish(demo)
+    assert output["decision"] == "block"
+    assert "test_payment::test_fee_rounds_down" in output["reason"]
+    assert "passed at session start" in output["reason"]

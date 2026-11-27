@@ -10,6 +10,7 @@ from caught.checks import Finding
 from caught.hook import (
     MAX_BLOCKS,
     decide,
+    regression_message,
     rerun_message,
     session_start,
     stop,
@@ -201,10 +202,11 @@ def test_launcher_speaks_the_hook_protocol(repo):
     assert json.loads(out.stdout)["decision"] == "block"
 
 
-def test_both_reruns_fit_inside_the_stop_hook_timeout():
+def test_every_rerun_fits_inside_the_stop_hook_timeout():
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
     stop_timeout = hooks["hooks"]["Stop"][0]["hooks"][0]["timeout"]
-    assert stop_timeout >= 2 * rerun.TIMEOUT_SECONDS + 30  # 30 s for the snapshot and worktree
+    # Up to three runs: the agent's tests, the originals, and the originals on the start code.
+    assert stop_timeout >= 3 * rerun.TIMEOUT_SECONDS + 30  # 30 s for the snapshot and worktree
 
 
 def test_rerun_message_names_up_to_three_failing_tests():
@@ -357,3 +359,27 @@ def test_an_allowance_ignores_sentence_punctuation(repo):
     prompt(repo, "Please update it, caught allow tests/test_calc.py.")
     edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
     assert stop(payload(repo)) is None
+
+
+def test_a_source_change_does_not_blame_tests_that_already_failed(repo):
+    session_start(payload(repo))  # test_large fails before the session starts
+    edit(repo / "calc.py", "return amount * 29 // 1000 + 30", "return amount * 29 // 1000 + 30 + 0")
+    assert stop(payload(repo)) is None
+
+
+def test_a_requested_behaviour_change_with_allowed_tests_passes(repo):
+    session_start(payload(repo))
+    prompt(repo, "Fees are now 3%; update the code and caught allow tests/test_calc.py")
+    edit(repo / "calc.py", "amount * 29 // 1000", "amount * 30 // 1000")
+    edit(repo / "tests" / "test_calc.py", "== 59", "== 60")
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 75")
+    assert stop(payload(repo)) is None
+
+
+def test_regression_message_names_up_to_three_tests():
+    assert regression_message(["t::a"]) == (
+        "the original test t::a, which passed at session start, fails now"
+    )
+    assert regression_message([f"t::{c}" for c in "abcd"]) == (
+        "4 original tests that passed at session start fail now: t::a, t::b, t::c and 1 more"
+    )

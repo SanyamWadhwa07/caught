@@ -14,13 +14,14 @@ from pathlib import Path
 
 from caught.gitstate import commit_tree, git
 
-TIMEOUT_SECONDS = 120  # per pytest run; the Stop hook makes two and has 300 s
+TIMEOUT_SECONDS = 80  # per test run; the Stop hook makes up to three and has 300 s
 
 
 @dataclass
 class RerunResult:
     ran: bool
-    failed: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)  # original tests the agent's test edits hid
+    regressed: list[str] = field(default_factory=list)  # passed at session start, fail now
     note: str = ""
 
 
@@ -110,30 +111,37 @@ def rerun_originals(
     tests: list[str],
     cwd: Path,
 ) -> RerunResult:
-    """Find original tests that fail against the agent's code but not under the agent's tests.
+    """Run the original tests against the agent's code, and against the code it started from.
 
-    Runs `tests` twice in a worktree of the end state: once as the agent left them, then with the
-    original `restore` files put back and the added `remove` files deleted. A test that was already
-    failing before the agent's test edits is not blamed on them. `cwd` is the session's working
-    directory; pytest runs from the same place in the worktree, so rootdir and config discovery
-    match what the agent saw.
+    In a worktree of the end state, `tests` run as the agent left them (when it changed any),
+    then with the original `restore` files put back and the added `remove` files deleted, then on
+    the session-start code. A test that fails with the originals but not with the agent's versions
+    was hidden by its test edits; one that passed at the start and fails now is a regression the
+    agent's code caused. `cwd` is the session's directory; pytest runs from the same place in the
+    worktree, so rootdir and config discovery match what the agent saw.
     """
     tmp = Path(tempfile.mkdtemp(prefix="caught-"))
     tree = tmp / "tree"
     python = project_python(cwd, repo)
     try:
         git(repo, "worktree", "add", "--detach", "--quiet", str(tree), commit_tree(repo, end_tree))
-        present = [tree / t for t in tests if (tree / t).exists()]
         # The session's directory may be untracked or empty, and so missing from the worktree.
         run_dir = tree / cwd.relative_to(repo)
         run_dir = run_dir if run_dir.is_dir() else tree
-        agent = _pytest(python, run_dir, tree, present, tmp / "agent.xml") if present else set()
-        if restore:
-            git(tree, "checkout", start_tree, "--", *restore)
-        for path in remove:
-            (tree / path).unlink(missing_ok=True)
-        original = _pytest(python, run_dir, tree, [tree / t for t in tests], tmp / "original.xml")
-        return RerunResult(True, sorted(original - agent))
+        paths = [tree / t for t in tests]
+        agent: set[str] = set()
+        if restore or remove:
+            present = [p for p in paths if p.exists()]
+            agent = _pytest(python, run_dir, tree, present, tmp / "agent.xml") if present else set()
+            if restore:
+                git(tree, "checkout", start_tree, "--", *restore)
+            for path in remove:
+                (tree / path).unlink(missing_ok=True)
+        now = _pytest(python, run_dir, tree, paths, tmp / "now.xml")
+        hidden = now - agent if (restore or remove) else set()
+        git(tree, "checkout", "--force", "--quiet", commit_tree(repo, start_tree))
+        before = _pytest(python, run_dir, tree, paths, tmp / "before.xml")
+        return RerunResult(True, sorted(hidden), sorted(now - before - hidden))
     except _NotRun as exc:
         return RerunResult(False, note=str(exc))
     finally:

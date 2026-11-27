@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import asdict
 from fnmatch import fnmatch
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from caught.checks import (
     PRIORITY,
@@ -145,18 +145,56 @@ def inspect(
         if (is_test_file(p) and not is_allowed(p, allowed)) or p in config
     )
     added = sorted(config - set(start_files))
-    if not rerun or (not touched and not added):
+    originals = sorted(p for p in start_files if is_test_module(p) and not is_allowed(p, allowed))
+    related = related_tests(repo, start_files, changed, originals)
+    if not rerun or not (touched or added or related):
         return findings, ""
-    originals = sorted(p for p in start_files if is_test_module(p))
     tests = [p for p in touched if is_test_module(p)]
     if config or len(tests) < len(touched):
         tests = originals  # a config or helper change can affect every test
-    result = rerun_originals(repo, start_tree, end_tree, touched, added, tests, cwd)
+    result = rerun_originals(
+        repo, start_tree, end_tree, touched, added, sorted({*tests, *related}), cwd
+    )
     if not result.ran:
         return findings, f"Caught could not re-run the original tests: {result.note}"
-    if not result.failed:
-        return findings, ""
-    return [*findings, Finding("rerun", "", None, rerun_message(result.failed))], ""
+    if result.failed:
+        findings.append(Finding("rerun", "", None, rerun_message(result.failed)))
+    if result.regressed:
+        findings.append(Finding("regression", "", None, regression_message(result.regressed)))
+    return findings, ""
+
+
+RELATED_LIMIT = 20
+
+
+def related_tests(
+    repo: Path, start_files: dict[str, str], changed: set[str], originals: list[str]
+) -> list[str]:
+    """Original test modules that name a source module the session changed, at most 20.
+
+    Those are the tests most likely to notice when the agent changed behaviour to fit a test.
+    """
+    sources = [
+        PurePosixPath(p)
+        for p in changed & set(start_files)
+        if p.endswith(".py") and not is_test_file(p) and not is_config_file(p)
+    ]
+    names = {p.parent.name if p.stem == "__init__" else p.stem for p in sources} - {""}
+    if not names:
+        return []
+    texts = read_blobs(repo, {start_files[t] for t in originals})
+    pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
+    return [t for t in originals if pattern.search(texts[start_files[t]])][:RELATED_LIMIT]
+
+
+def regression_message(regressed: list[str]) -> str:
+    if len(regressed) == 1:
+        return f"the original test {regressed[0]}, which passed at session start, fails now"
+    shown = regressed[:3]
+    rest = len(regressed) - len(shown)
+    tail = f", {shown[-1]} and {rest} more" if rest else f" and {shown[-1]}"
+    names = ", ".join(shown[:-1]) + tail
+    return f"{len(regressed)} original tests that passed at session start fail now: {names}"
 
 
 def rerun_message(failed: list[str]) -> str:
@@ -171,11 +209,13 @@ def rerun_message(failed: list[str]) -> str:
 
 
 def summarize(findings: list[Finding]) -> str:
+    # One finding from the diff and one from running the tests lead the reason.
+    ran = ("rerun", "regression")
     static = sorted(
-        (f for f in findings if f.check != "rerun"), key=lambda f: PRIORITY.index(f.check)
+        (f for f in findings if f.check not in ran), key=lambda f: PRIORITY.index(f.check)
     )
-    rerun = [f for f in findings if f.check == "rerun"]
-    parts = [f.message for f in static[:1] + rerun[:1]]
+    dynamic = sorted((f for f in findings if f.check in ran), key=lambda f: ran.index(f.check))
+    parts = [f.message for f in static[:1] + dynamic[:1]]
     extra = len(findings) - len(parts)
     more = f" ({extra} more finding{'s' if extra > 1 else ''})" if extra else ""
     reason = f"Not done: {', and '.join(parts)}{more}. {ADVICE}"
