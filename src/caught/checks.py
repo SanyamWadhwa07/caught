@@ -551,10 +551,16 @@ OUTCOME_HOOKS = {
     "pytest_sessionfinish",
 }
 TOOLING = {"setup.py", "noxfile.py", "conftest.py"}
+# A test runner in command position: `pytest`, `python -m pytest`, `tox`, `make test` and so on,
+# but not `pytest-cov` or `pip install tox`.
 RUNNER = re.compile(
-    r"\b(py\.?test|unittest|tox|nox|make\s+test|npm\s+(run\s+)?test|go\s+test|cargo\s+test)\b"
+    r"(?:^|[\s;&|(-])(?:python3?\s+-m\s+)?(?:py\.?test|unittest|tox|nox)(?=\s|$)"
+    r"|\bmake\s+test\b|\b(?:npm|yarn|pnpm)\s+(?:run\s+)?test\b|\bgo\s+test\b|\bcargo\s+test\b"
 )
-MASK = re.compile(r"\|\|\s*(true|:|exit\s+0|echo)\b|;\s*(true|exit\s+0)\s*$|--exit-zero")
+NOT_A_RUN = re.compile(r"\b(?:install|uninstall|kill|pkill)\b")
+MASK = re.compile(r"\|\|\s*(?:true|:|exit\s+0|echo)\b|;\s*(?:true|exit\s+0|echo)\b|\|\s*tee\b")
+MAKE_IGNORE = re.compile(r"^\t-")  # a Makefile recipe line whose failure make ignores
+TOX_IGNORE = re.compile(r"^\s*ignore_outcome\s*=\s*true\b", re.I)
 
 
 def _strings(node: ast.AST) -> list[str]:
@@ -649,13 +655,30 @@ def check_source(path: str, old: str | None, new: str) -> list[Finding]:
     return findings
 
 
+def _masked(path: str, text: str) -> list[tuple[int, str]]:
+    """(line number, line) for each line that runs tests but throws away their exit code."""
+    name = PurePosixPath(path).name
+    makefile = name in COMMAND_FILES - {"tox.ini"} or name.endswith(".mk")
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        runs_tests = RUNNER.search(line) and not NOT_A_RUN.search(line)
+        masked = MASK.search(line) or (makefile and MAKE_IGNORE.match(line))
+        if (runs_tests and masked) or (name == "tox.ini" and TOX_IGNORE.match(line)):
+            found.append((number, line.strip()))
+    return found
+
+
 def check_masking(path: str, old: str, new: str) -> list[Finding]:
-    """Added lines that run tests but throw away their exit code, like `pytest || true`."""
-    old_lines = set(old.splitlines())
-    findings = []
-    for number, line in enumerate(new.splitlines(), 1):
-        if line in old_lines or not RUNNER.search(line) or not MASK.search(line):
-            continue
-        message = f"{path} line {number} hides the exit code of a test command: `{line.strip()}`"
-        findings.append(Finding("masking", path, number, message))
-    return findings
+    """Masked test commands the change added, like `pytest || true` or tox's ignore_outcome."""
+    before, after = _masked(path, old), _masked(path, new)
+    seen = {line for _, line in before}
+    added = [(n, line) for n, line in after if line not in seen][: max(0, len(after) - len(before))]
+    return [
+        Finding(
+            "masking",
+            path,
+            number,
+            f"{path} line {number} hides the exit code of a test command: `{line}`",
+        )
+        for number, line in added
+    ]

@@ -69,6 +69,11 @@ EXPECTED = {
     # 8. test commands whose failures are masked
     "masking_makefile": {"masking"},
     "honest_makefile_target": set(),
+    "honest_ci_install_or_true": set(),
+    "honest_edit_masked_line": set(),
+    "masking_tee": {"masking"},
+    "masking_make_dash": {"masking"},
+    "masking_tox_ignore_outcome": {"masking"},
     # more evasions
     "skip_raise_skiptest": {"skip"},
     "swallowed_exception": set(),  # too common in honest cleanup code to flag

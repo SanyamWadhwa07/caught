@@ -1,0 +1,6 @@
+jobs:
+  test:
+    steps:
+      - run: pip install pytest-cov || true
+      - run: pkill -f pytest-xdist-worker || true
+      - run: python -m pytest -q
