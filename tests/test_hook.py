@@ -273,8 +273,11 @@ UNITTEST = (
 )
 
 
-def test_unittest_suites_rerun_without_pytest(tmp_path):
+@pytest.mark.parametrize("start_in", ["", "docs"])
+def test_unittest_suites_rerun_without_pytest(tmp_path, start_in):
     """A project whose interpreter has no pytest gets its originals run by unittest."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "index.md").write_text("# calc\n")
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "__init__.py").write_text("")
     (tmp_path / "calc.py").write_text(CALC)
@@ -286,10 +289,19 @@ def test_unittest_suites_rerun_without_pytest(tmp_path):
     git(tmp_path, "init", "-q")
     git(tmp_path, "add", ".")
     git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
-    session_start(payload(tmp_path))
+    session = payload(tmp_path / start_in)
+    session_start(session)
     edit(tmp_path / "tests" / "test_calc.py", "74)", "73)")
-    reason = stop(payload(tmp_path))["reason"]
+    reason = stop(session)["reason"]
     assert "the original test TestFee::test_large fails against your code" in reason
+
+
+def test_a_session_started_in_an_untracked_directory(repo):
+    (repo / "scratch").mkdir()
+    session = payload(repo / "scratch")
+    session_start(session)
+    edit(repo / "tests" / "test_calc.py", "== 74", "== 73")
+    assert "test_calc::test_large fails against your code" in stop(session)["reason"]
 
 
 def test_a_masked_test_command_is_blocked(repo):

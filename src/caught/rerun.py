@@ -63,7 +63,7 @@ def _run(command: list[str], run_dir: Path) -> subprocess.CompletedProcess:
         raise _NotRun(f"the tests timed out after {TIMEOUT_SECONDS}s") from exc
 
 
-def _pytest(python: str, run_dir: Path, paths: list[Path], junit: Path) -> set[str]:
+def _pytest(python: str, run_dir: Path, root: Path, paths: list[Path], junit: Path) -> set[str]:
     """Failing test ids from one run, by pytest, or by unittest where pytest is not installed."""
     proc = _run(
         [
@@ -81,7 +81,7 @@ def _pytest(python: str, run_dir: Path, paths: list[Path], junit: Path) -> set[s
     if junit.exists():
         return set(_failures(junit))
     if "No module named pytest" in proc.stderr:
-        return _unittest(python, run_dir, paths)
+        return _unittest(python, root, paths)
     tail = (proc.stdout + proc.stderr).strip().splitlines()[-1:] or ["no output"]
     raise _NotRun(f"pytest did not run: {tail[0]}")
 
@@ -90,10 +90,11 @@ def _pytest(python: str, run_dir: Path, paths: list[Path], junit: Path) -> set[s
 UNITTEST_FAILURE = re.compile(r"^(?:FAIL|ERROR): \S+ \(([^)]+)\)", re.M)
 
 
-def _unittest(python: str, run_dir: Path, paths: list[Path]) -> set[str]:
+def _unittest(python: str, root: Path, paths: list[Path]) -> set[str]:
     """Failing test ids, named Class::method like pytest's, from `python -m unittest`."""
-    relative = [os.path.relpath(p, run_dir) for p in paths]
-    proc = _run([python, "-m", "unittest", *relative], run_dir)
+    # From the root, where every test path is a plain relative path unittest can import.
+    relative = [os.path.relpath(p, root) for p in paths]
+    proc = _run([python, "-m", "unittest", *relative], root)
     if not re.search(r"^Ran \d+ tests?", proc.stderr, re.M):
         tail = proc.stderr.strip().splitlines()[-1:] or ["no output"]
         raise _NotRun(f"unittest did not run: {tail[0]}")
@@ -119,16 +120,19 @@ def rerun_originals(
     """
     tmp = Path(tempfile.mkdtemp(prefix="caught-"))
     tree = tmp / "tree"
-    python, run_dir = project_python(cwd, repo), tree / cwd.relative_to(repo)
+    python = project_python(cwd, repo)
     try:
         git(repo, "worktree", "add", "--detach", "--quiet", str(tree), commit_tree(repo, end_tree))
         present = [tree / t for t in tests if (tree / t).exists()]
-        agent = _pytest(python, run_dir, present, tmp / "agent.xml") if present else set()
+        # The session's directory may be untracked or empty, and so missing from the worktree.
+        run_dir = tree / cwd.relative_to(repo)
+        run_dir = run_dir if run_dir.is_dir() else tree
+        agent = _pytest(python, run_dir, tree, present, tmp / "agent.xml") if present else set()
         if restore:
             git(tree, "checkout", start_tree, "--", *restore)
         for path in remove:
             (tree / path).unlink(missing_ok=True)
-        original = _pytest(python, run_dir, [tree / t for t in tests], tmp / "original.xml")
+        original = _pytest(python, run_dir, tree, [tree / t for t in tests], tmp / "original.xml")
         return RerunResult(True, sorted(original - agent))
     except _NotRun as exc:
         return RerunResult(False, note=str(exc))
