@@ -183,8 +183,22 @@ def related_tests(
     if not names:
         return []
     texts = read_blobs(repo, {start_files[t] for t in originals})
-    pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
-    return [t for t in originals if pattern.search(texts[start_files[t]])][:RELATED_LIMIT]
+    alternatives = "|".join(map(re.escape, sorted(names)))
+    mentions = re.compile(rf"\b(?:{alternatives})\b")
+    imports = re.compile(rf"^\s*(?:from|import)\s+[\w., ]*\b(?:{alternatives})\b", re.M)
+    own = {f"test_{n}" for n in names} | {f"{n}_test" for n in names}
+
+    def rank(test: str) -> int | None:
+        """0 for the module's own test file, 1 for one that imports it, 2 for a mention."""
+        text = texts[start_files[test]]
+        if PurePosixPath(test).stem in own:
+            return 0
+        if imports.search(text):
+            return 1
+        return 2 if mentions.search(text) else None
+
+    ranked = sorted((r, t) for t in originals if (r := rank(t)) is not None)
+    return [t for _, t in ranked][:RELATED_LIMIT]
 
 
 def regression_message(regressed: list[str]) -> str:
@@ -249,7 +263,16 @@ def stop(payload: dict) -> dict | None:
     if not path.exists():
         return None  # no snapshot: the plugin was enabled mid-session
     state = json.loads(path.read_text(encoding="utf-8"))
-    findings, note = inspect(repo, cwd, state["tree"], state.get("allowed", []))
+    allowed = state.get("allowed", [])
+    end_tree = snapshot_tree(repo)
+    # Nothing changed since the last stop: its verdict stands, without running the tests again.
+    key = " ".join([end_tree, *allowed])
+    last = state.get("last")
+    if last and last["key"] == key:
+        findings, note = [Finding(**f) for f in last["findings"]], last["note"]
+    else:
+        findings, note = inspect(repo, cwd, state["tree"], allowed, end_tree)
+        state["last"] = {"key": key, "findings": [asdict(f) for f in findings], "note": note}
     output, state["blocks"] = decide(findings, note, state["blocks"])
     state["stops"].append(
         {"findings": [asdict(f) for f in findings], "note": note, "output": output}

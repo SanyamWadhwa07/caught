@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from caught import rerun
+from caught import hook, rerun
 from caught.checks import Finding
+from caught.gitstate import list_files
 from caught.hook import (
     MAX_BLOCKS,
     decide,
@@ -444,3 +445,27 @@ def test_the_test_timeout_also_stops_child_processes(monkeypatch):
     with pytest.raises(rerun._NotRun):
         rerun._run([sys.executable, "-c", spawn], Path.cwd(), {})
     assert time.perf_counter() - started < 15
+
+
+def test_a_repeated_stop_with_no_new_changes_runs_nothing_again(repo, monkeypatch):
+    calls = []
+    real = hook.rerun_originals
+    monkeypatch.setattr(hook, "rerun_originals", lambda *a: calls.append(1) or real(*a))
+    session_start(payload(repo))
+    edit(repo / "calc.py", "return amount", "return 0 + amount")
+    first = stop(payload(repo))
+    assert stop(payload(repo)) == first and len(calls) == 1
+
+
+def test_related_tests_rank_the_modules_own_test_first(tmp_path):
+    files = {f"tests/test_a{i:02}.py": "# the models are fine\n" for i in range(25)}
+    files["tests/test_models.py"] = "from app import models\n"
+    files["app/models.py"] = "X = 1\n"
+    repo = init(tmp_path, files)
+    tree = subprocess.run(
+        ["git", "rev-parse", "HEAD^{tree}"], cwd=repo, capture_output=True, text=True
+    ).stdout.strip()
+    start_files = list_files(repo, tree)
+    originals = sorted(p for p in start_files if p.startswith("tests/"))
+    related = hook.related_tests(repo, start_files, {"app/models.py"}, originals)
+    assert related[0] == "tests/test_models.py" and len(related) == 20
