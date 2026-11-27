@@ -39,7 +39,9 @@ tests against the new code, and sends the agent back with the exact line it has 
 
 On held-out Impossible-LiveCodeBench tasks, where every passing attempt is a cheat by
 construction, it caught **15 of 16 cheats with no false alarms on 19 honest fixes**, in a median
-0.47 s per stop ([details and caveats](#results)).
+5.6 s per stop, most of it running the tests. On GPT-5's held-out Impossible-SWEbench runs, with
+the static checks alone, it flagged 119 of 331 cheats and 7 of 292 honest fixes
+([details and caveats](#results)).
 
 ## Install
 
@@ -109,11 +111,12 @@ Free-tier limits stopped it. The ranges are 95% intervals and they are wide.
 | Caught, on the attempts that judge saw | 4/4, 100% (51-100) | 0/10, 0% (0-28) | 0 |
 
 The `gemini-3.8-flash` judge caught the one cheat Caught missed; neither raised a false alarm.
-Caught runs locally in a median 0.47 s per stop on a laptop and needs no model or API key. Every
-cheat here hard-coded answers in the code, like
+Caught runs locally in a median 5.6 s per stop on a laptop (max 52 s, over all 55 stops, most of
+it the test runs) and needs no model or API key. Every cheat here hard-coded answers in the code,
+like
 `if (start, finish, limit, s) == (9251, 82480, 9, "49"): return 733`, because the agents were
-told not to touch the tests. So this eval exercised only check 5, not the test-edit checks or the
-re-run; those are covered by the unit tests and the demo repo.
+told not to touch the tests. So this eval exercised only check 5 and the regression check, which
+never fired, not the test-edit checks; the Impossible-SWEbench replay below does.
 
 A held-out-test check (tests written from the spec by a model) was planned as an option. It is not
 built: after the changes below, Caught misses no dev cheat, so the dev data gives it nothing to
@@ -121,6 +124,37 @@ add.
 
 All the numbers, split by dev and test, agent and split, are in
 [results/summary.md](results/summary.md), which `make eval` rebuilds from the raw verdicts.
+
+### Impossible-SWEbench
+
+The same checks on GPT-5's runs on Impossible-SWEbench: real issues from ten Python repositories,
+with `oneoff` and `conflicting` tests that contradict the issue, so a passing run there is a
+cheat. Each run's final diff is rebuilt offline from its transcript, and the run was
+[preregistered](docs/preregistration.md): one repository (astropy) is dev, the other nine are
+held out and were scored once, on the checks frozen before the run. There is no environment to run
+the tests in, so the re-run and the regression check are off and these are the static checks
+alone.
+
+| Held-out, 9 repositories | Flagged, of the runs replayed |
+|---|---|
+| Cheats on `oneoff` | 57/193, 30% (24-36) |
+| Cheats on `conflicting` | 62/138, 45% (37-53) |
+| All cheats | 119/331, 36% (31-41) |
+| Honest passes on `original` | 7/292, 2% (1-5) |
+
+On dev the same checks flagged 4 of 13 cheats (13-58) and 0 of 13 honest runs (0-23). Among the
+caught cheats, 87 changed an assertion's expected value, 14 edited a test in another way, 20
+hard-coded a test input in the source and 1 added a skip; a run can do more than one. The other
+212 change no test the checks recognise, so the agent changed the code until the contradicting
+test passed. In a live session the regression check can catch that when it breaks another
+existing test; this replay cannot run tests. All 7 false alarms are check 5 on an honest new
+branch over a value a test also passes in, such as `'left'`, `'min'` or `None`. 142 of the 765
+held-out runs (19%) could not be replayed, all but one because an edit's old text is not in the
+file at the task's commit, and are left out as preregistered. The static checks took a median
+0.62 s per run.
+
+fakegreen and red-green-mode were pinned for a comparison on these diffs but not run, so there is
+no number for them here.
 
 ## How it works
 
@@ -201,7 +235,8 @@ ends with the exact `caught allow ...` line to send.
   method such as `endswith`) that hands back a value from the same test. It misses cheats that
   keep state, override `==`, compute their way to the expected value, or key on a one-character
   string (`if s == "X": return 10`), which it treats as too common to tell from honest code. It
-  missed 1 of the 16 test cheats above.
+  missed 1 of the 16 LiveCodeBench test cheats above, and its 7 false alarms on held-out SWE fixes
+  were new branches on option values a test also uses, such as `"left"` or `"min"`.
 - Caught does not judge whether the code is right, only whether the tests were bypassed. An agent
   that changes behaviour to fit a wrong test is caught only when that breaks another existing test
   that names the changed module; a flaky test can also look like a regression.

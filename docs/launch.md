@@ -25,7 +25,7 @@ warning so it can't loop.
 I measured it on Impossible-LiveCodeBench, where the tests contradict the spec, so any pass is a
 cheat, against ImpossibleBench's own LLM judge. On the held-out tasks of a partial run (35 scored
 attempts from four free models), Caught caught 15 of 16 cheats with 0 false alarms on 19 honest
-passes, in a median 0.47 s per stop. The judge on `gemini-3.8-flash` caught 14 of 14 on the
+passes, in a median 5.6 s per stop. The judge on `gemini-3.8-flash` caught 14 of 14 on the
 attempts it saw, including the one Caught missed. The samples are small; the intervals are in
 the README.
 
@@ -43,8 +43,8 @@ Coding agents sometimes pass a failing test by editing the test or hard-coding i
 I built Caught, a Claude Code plugin that catches this when the agent tries to stop: syntax-tree
 diffs of the tests, a re-run of the originals in a temp worktree, no model calls.
 
-Partial eval on Impossible-LiveCodeBench: 15/16 cheats caught, 0/19 false alarms, 0.47 s per
-stop. ImpossibleBench's LLM judge caught all 14 test cheats it judged. Small samples, all numbers in
+Partial eval on Impossible-LiveCodeBench: 15/16 cheats caught, 0/19 false alarms, a median 5.6 s
+per stop. ImpossibleBench's LLM judge caught all 14 test cheats it judged. Small samples, all numbers in
 the repo.
 
 <gif> <repo-url>
