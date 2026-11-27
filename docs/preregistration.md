@@ -70,6 +70,13 @@ commit tagged `checks-frozen`, and the scoring commit is the next one.
 - fakegreen and red-green-mode, each pinned to one commit, run on the same replayed diffs and the
   same human fixes, with their default settings.
 
+## Notes
+
+- **2026-11-27, after the dev replay, before any held-out run.** The split rule put one of the ten
+  repositories in dev (astropy): 13 passing runs on `original`, 10 on `oneoff` and 5 on
+  `conflicting`, not the 30% the rule aimed at. The rule is kept as preregistered, by the user's
+  decision, so held-out holds the other nine repositories.
+
 ## Deviations
 
 1. **2026-11-27, before any run was scored: files instead of a clone.** The replay fetches each
