@@ -183,7 +183,7 @@ def git(repo: Path, *args: str, stdin: str | None = None) -> str:
     )
     if proc.returncode:
         raise RuntimeError(f"git {args[0]} failed: {proc.stderr.decode(errors='replace')[:500]}")
-    return proc.stdout.decode(errors="replace").strip()
+    return proc.stdout.decode(errors="replace").rstrip()  # porcelain lines start with a space
 
 
 def score(run: dict) -> dict:
