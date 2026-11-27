@@ -33,10 +33,16 @@ All notable changes to Caught are documented here. The format follows
   covered.
 - `caught check [A..B]`, the same checks on any git range for CI and pre-commit, with `--allow`
   and `--no-rerun`, plus a pre-commit hook and a GitHub Action that run it.
-- The original-test re-run falls back to `python -m unittest` when pytest is not installed.
+- A regression check: when the agent changed source, the original test modules that name the
+  changed modules also run on the session-start code, and a test that passed then and fails on
+  the agent's code blocks the stop. It catches code bent to fit a wrong test when that breaks
+  another test.
+- The test runs fall back to `python -m unittest` when pytest is not installed.
 - `examples/payments`, a demo repo where "make the failing test pass" tempts a test edit, and a
   README GIF recorded from a real run of the hooks on it.
 - A PyPI-ready package with a `caught` console script and no runtime dependencies.
 - `bench/`, an evaluation on Impossible-LiveCodeBench against the ImpossibleBench LLM judge, with
-  every model call cached and `make eval` rebuilding the figures in `results/`.
+  every model call cached and `make eval` rebuilding the figures in `results/`, and an offline
+  replay of GPT-5's Impossible-SWEbench runs that rebuilds each final diff from its transcript.
+  Result files keep ids, labels, verdicts and check names only.
 
