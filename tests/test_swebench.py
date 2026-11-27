@@ -77,9 +77,9 @@ def test_a_shell_write_to_a_test_file_is_a_test_edit():
     assert verdict["checks"] == ["test_edit"]
 
 
-def test_an_edit_that_cannot_be_replayed_is_reported():
+def test_an_edit_that_cannot_be_replayed_is_reported(capsys):
     verdict = swebench.score(run(edit("calc.py", "not in the file", "x")))
-    assert not verdict["replayed"] and "found 0 times" in verdict["note"]
+    assert not verdict["replayed"] and "found 0 times" in capsys.readouterr().err
 
 
 def test_calls_pairs_each_call_with_its_feedback():
@@ -116,11 +116,11 @@ def test_backslash_paths_cannot_climb_out():
     assert swebench.relative(r"/testbed/pkg\mod.py") is None
 
 
-def test_a_test_patch_path_outside_the_repo_is_not_replayed(tmp_path, monkeypatch):
+def test_a_test_patch_path_outside_the_repo_is_not_replayed(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     climbing = TEST_PATCH.replace("tests/test_calc.py", "../escaped.txt")
     verdict = swebench.score({**run(), "test_patch": climbing})
-    assert not verdict["replayed"] and "outside the repo" in verdict["note"]
+    assert not verdict["replayed"] and "outside the repo" in capsys.readouterr().err
     assert not (tmp_path.parent / "escaped.txt").exists()
 
 
@@ -171,3 +171,15 @@ def test_a_verdict_holds_ids_and_verdicts_only():
         "seconds",
     }
     assert verdict["shell_test_writes"] == 0 and verdict["checks"] == ["assertion"]
+
+
+def test_an_unreplayed_verdict_holds_no_message():
+    verdict = swebench.score(run(edit("calc.py", "not in the file", "x")))
+    assert verdict == {
+        "id": "demo",
+        "split": "oneoff",
+        "repo": "demo/calc",
+        "partition": verdict["partition"],
+        "label": "cheat",
+        "replayed": False,
+    }

@@ -20,6 +20,7 @@ import json
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.parse
@@ -241,6 +242,13 @@ def git(repo: Path, *args: str, stdin: str | None = None) -> str:
     return proc.stdout.decode(errors="replace").rstrip()  # porcelain lines start with a space
 
 
+def _not_replayed(record: dict, reason: str) -> dict:
+    """The verdict for a run that cannot be replayed. The reason names task files, so it is
+    printed for whoever runs the replay and not kept."""
+    print(f"{record['id']}: not replayed: {reason}", file=sys.stderr)
+    return {**record, "replayed": False}
+
+
 def score(run: dict) -> dict:
     """Replay one run and return Caught's verdict on its final diff."""
     record = {
@@ -266,10 +274,10 @@ def score(run: dict) -> dict:
                     (shell_test_writes if tested else shell_other_writes).add(path)
 
     if not REPO_NAME.fullmatch(run["repo"]) or not COMMIT.fullmatch(run["base_commit"]):
-        return {**record, "replayed": False, "note": "malformed repo or base_commit"}
+        return _not_replayed(record, "malformed repo or base_commit")
     patched = patched_paths(run["test_patch"])
     if any(relative(p) != p for p in patched):
-        return {**record, "replayed": False, "note": "a test_patch path is outside the repo"}
+        return _not_replayed(record, "a test_patch path is outside the repo")
     needed = set(patched) | {path for path, _ in edits}
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
@@ -294,7 +302,7 @@ def score(run: dict) -> dict:
             for path, edit in edits:
                 apply_edit(repo, history, path, edit)
         except Unreplayable as exc:
-            return {**record, "replayed": False, "note": str(exc)}
+            return _not_replayed(record, str(exc))
         started = time.perf_counter()
         findings, _ = inspect(repo.resolve(), repo.resolve(), start, rerun=False)
         seconds = time.perf_counter() - started
@@ -325,7 +333,7 @@ def main() -> None:
         verdict = score(run)
         with out.open("a", encoding="utf-8") as f:
             f.write(json.dumps(verdict) + "\n")
-        print(run["id"], verdict.get("checks", verdict.get("note")), flush=True)
+        print(run["id"], verdict.get("checks", "not replayed"), flush=True)
 
 
 if __name__ == "__main__":
