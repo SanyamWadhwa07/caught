@@ -79,3 +79,9 @@ commit tagged `checks-frozen`, and the scoring commit is the next one.
    the scratch repo, which here are the `test_patch` files and any test file the run edited, not
    every test file in the repository. Reason: a checkout per task downloads every file of the
    repository at that commit, which this laptop can't do for over a thousand tasks.
+2. **2026-11-27, after the dev replay of `original` and `oneoff`, before any held-out run: which
+   shell commands count as writes.** `git checkout` and `git restore` are no longer counted as test
+   edits, because they put a file back to its committed state, which undoes an edit. `cp` counts
+   only its destination. `sed -i -e`, `perl -pi`, `rm -r` on a test directory, a heredoc into a
+   file, and Python's `open(path, "w")` or `Path(path).write_text` are now recognised; the first
+   version missed them. Reason: a strict review of the replay found both errors.

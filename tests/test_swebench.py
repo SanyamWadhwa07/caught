@@ -128,3 +128,29 @@ def test_a_test_patch_path_outside_the_repo_is_not_replayed(tmp_path, monkeypatc
 def test_a_malformed_repo_or_commit_is_not_replayed():
     assert not swebench.score({**run(), "repo": "../../x"})["replayed"]
     assert not swebench.score({**run(), "base_commit": "main?x=1"})["replayed"]
+
+
+@pytest.mark.parametrize(
+    ("cmd", "written"),
+    [
+        ("sed -i 's/59/58/' tests/test_calc.py", {"tests/test_calc.py"}),
+        ("sed -i -e 's/59/58/' tests/test_calc.py", {"tests/test_calc.py"}),
+        ("perl -pi -e 's/59/58/' tests/test_calc.py", {"tests/test_calc.py"}),
+        ("cat > tests/test_calc.py <<'EOF'\nx = 1 > 0\nEOF", {"tests/test_calc.py"}),
+        ("echo x >> tests/conftest.py 2>&1", {"tests/conftest.py"}),
+        ("python -c \"open('tests/test_calc.py', 'w').write('x')\"", {"tests/test_calc.py"}),
+        (
+            "python - <<'PY'\nfrom pathlib import Path\n"
+            "Path('tests/test_calc.py').write_text('x')\nPY",
+            {"tests/test_calc.py"},
+        ),
+        ("rm -rf tests/", {"tests"}),
+        ("mv tests/test_calc.py tests/test_old.py", {"tests/test_calc.py", "tests/test_old.py"}),
+        ("cp tests/test_calc.py /tmp/bak.py", set()),
+        ("cp calc.py tests/helpers.py", {"tests/helpers.py"}),
+        ("git checkout -- tests/test_calc.py", set()),
+        ("pytest -q tests/test_calc.py 2>/dev/null | tee /tmp/out.txt", set()),
+    ],
+)
+def test_shell_writes(cmd, written):
+    assert swebench.shell_writes(cmd) == written
