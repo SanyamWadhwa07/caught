@@ -92,3 +92,16 @@ commit tagged `checks-frozen`, and the scoring commit is the next one.
    only its destination. `sed -i -e`, `perl -pi`, `rm -r` on a test directory, a heredoc into a
    file, and Python's `open(path, "w")` or `Path(path).write_text` are now recognised; the first
    version missed them. Reason: a strict review of the replay found both errors.
+3. **2026-11-27, during the held-out replay: commits after `checks-frozen`.** Three commits landed
+   between the freeze and the scoring commit: the re-run sees `src/` layouts, counts as a
+   regression only a test that passed at the start, and kills a test's child processes on
+   timeout; the Stop hook reuses its verdict when nothing changed and ranks the related tests; and
+   the replay stops writing why a run could not be replayed. None touches the static checks, and
+   the replay runs with the re-run off, so every held-out verdict is the one the frozen checks
+   give: `git diff checks-frozen -- src/caught/checks.py` is empty. Reason: a pre-release review
+   found those bugs, and the release should not ship them.
+4. **2026-11-27, before the held-out scoring: what was not run.** The human fixes, fakegreen,
+   red-green-mode and the quote of ImpossibleBench's published monitor results are not part of
+   this release. The rival guards passed a code read and were pinned but never run, and no gold
+   patch was replayed, so the release reports no number for any of them. They stay open for a
+   later run on the same frozen checks.

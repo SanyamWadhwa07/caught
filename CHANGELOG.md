@@ -16,7 +16,8 @@ All notable changes to Caught are documented here. The format follows
 - A regression check: when the agent changed source, the original test modules that name the
   changed modules also run on the session-start code, and a test that passed then and fails on
   the agent's code blocks the stop. It catches code bent to fit a wrong test when that breaks
-  another test.
+  another test. The changed module's own test file runs first, then files that import it, then
+  files that mention it, up to 20.
 - A PyPI-ready package with a `caught` console script and no runtime dependencies.
 - An offline replay of GPT-5's Impossible-SWEbench runs that rebuilds each final diff from its
   transcript, preregistered in `docs/preregistration.md`. Result files keep ids, labels, verdicts
@@ -33,13 +34,19 @@ All notable changes to Caught are documented here. The format follows
 - A test file that does not parse before or after the change is compared line by line instead of
   being skipped.
 - `caught check A...B` checks what B changed since its merge base with A.
+- A stop with nothing changed since the last one reuses that verdict instead of running the tests
+  again.
+- The re-run imports the worktree's code, `src/` layouts included, rather than the checkout an
+  editable install points at.
 
 ### Fixed
 
 - A deep call chain in a changed file crashed the Stop hook.
 - The re-run crashed, or the unittest fallback failed, when the session started in a
   subdirectory.
-- Both re-runs could outlast the Stop hook's timeout.
+- Both re-runs could outlast the Stop hook's timeout, and a test that left a child process
+  running, such as a server, held a re-run past its own.
+- A re-run could load bytecode an earlier run wrote for a file that has since changed.
 - Punctuation after `caught allow <path>` became part of the path.
 - The GitHub Action glob-expanded its `allow` input.
 
