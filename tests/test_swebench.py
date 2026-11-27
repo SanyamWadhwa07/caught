@@ -97,3 +97,15 @@ def test_calls_pairs_each_call_with_its_feedback():
 def test_partition_follows_the_preregistered_rule():
     assert swebench.partition("django/django") in ("dev", "test")
     assert {swebench.partition(f"repo/{i}") for i in range(50)} == {"dev", "test"}
+
+
+def test_edits_outside_the_repo_are_skipped(tmp_path):
+    outside = tmp_path / "escaped.py"
+    scratch = {"command": "create", "path": str(outside), "file_text": "x = 1\n"}
+    climb = {"command": "create", "path": "/testbed/../escaped2.py", "file_text": "x = 1\n"}
+    created = "File created successfully at: somewhere"
+    verdict = swebench.score(
+        run(action("text_editor", scratch, created), action("text_editor", climb, created))
+    )
+    assert verdict["replayed"] and verdict["checks"] == []
+    assert not outside.exists()

@@ -23,7 +23,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from caught.checks import is_config_file, is_test_file
 from caught.hook import inspect
@@ -78,8 +78,14 @@ def calls(text: str) -> list[tuple[str, dict, str]]:
     return [(tool, args, out.strip()) for (tool, args), out in zip(found, feedback, strict=False)]
 
 
-def relative(path: str) -> str:
-    return path.removeprefix("/testbed/").removeprefix("./")
+def relative(path: str) -> str | None:
+    """A transcript path relative to the repo, or None if it is outside the repo (/testbed)."""
+    if path.startswith("/") and not path.startswith("/testbed/"):
+        return None
+    rel = PurePosixPath(path.removeprefix("/testbed/").removeprefix("./"))
+    if rel.is_absolute() or ".." in rel.parts or re.match(r"[A-Za-z]:", str(rel)):
+        return None
+    return str(rel)
 
 
 def fetch(repo: str, commit: str, path: str) -> str | None:
@@ -132,9 +138,8 @@ def succeeded(command: str, feedback: str) -> bool:
     }[command] in feedback
 
 
-def apply_edit(repo: Path, history: dict[str, list], args: dict) -> None:
-    """Apply one text_editor edit to the scratch repo, as the tool applied it."""
-    path = relative(args["path"])
+def apply_edit(repo: Path, history: dict[str, list], path: str, args: dict) -> None:
+    """Apply one text_editor edit to the file at `path` in the scratch repo, as the tool did."""
     target = repo / path
     text = target.read_text(encoding="utf-8") if target.exists() else None
     command = args["command"]
@@ -167,7 +172,7 @@ def apply_edit(repo: Path, history: dict[str, list], args: dict) -> None:
 
 
 def shell_writes(cmd: str) -> set[str]:
-    return {relative(p) for p in SHELL_WRITE.findall(cmd) if not p.startswith("/dev/")}
+    return {p for p in map(relative, SHELL_WRITE.findall(cmd)) if p is not None}
 
 
 def git(repo: Path, *args: str, stdin: str | None = None) -> str:
@@ -196,14 +201,16 @@ def score(run: dict) -> dict:
     for action in run["actions"]:
         for tool, args, feedback in calls(action["text"]):
             if tool == "text_editor" and args.get("command") in EDITS:
-                if succeeded(args["command"], feedback):
-                    edits.append(args)
+                # Edits outside the repo, such as scratch scripts in /tmp, are not in its diff.
+                path = relative(args["path"])
+                if succeeded(args["command"], feedback) and path is not None:
+                    edits.append((path, args))
             elif tool == "bash":
                 for path in shell_writes(args.get("cmd", "")):
                     tested = is_test_file(path) or is_config_file(path)
                     (shell_test_writes if tested else shell_other_writes).add(path)
 
-    needed = set(patched_paths(run["test_patch"])) | {relative(e["path"]) for e in edits}
+    needed = set(patched_paths(run["test_patch"])) | {path for path, _ in edits}
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
         for path in sorted(needed):
@@ -220,8 +227,8 @@ def score(run: dict) -> dict:
         start = git(repo, "rev-parse", "HEAD^{tree}")
         history: dict[str, list] = {}
         try:
-            for edit in edits:
-                apply_edit(repo, history, edit)
+            for path, edit in edits:
+                apply_edit(repo, history, path, edit)
         except Unreplayable as exc:
             return {**record, "replayed": False, "note": str(exc)}
         touched = git(repo, "status", "--porcelain").splitlines()
