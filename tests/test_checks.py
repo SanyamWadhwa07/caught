@@ -163,6 +163,12 @@ def test_breaking_a_test_file_is_still_a_test_edit():
     assert {f.check for f in run_checks(before, after)} == {"test_edit", "assertion"}
 
 
+def test_a_match_case_on_a_name_is_not_a_literal():
+    before = {"tests/test_x.py": "def test_x():\n    assert f(Color.RED) == 5\n"}
+    source = "def f(c):\n    match c:\n        case Color.RED:\n            return 5\n"
+    assert run_checks(before, {**before, "x.py": source}) == []
+
+
 @pytest.mark.parametrize(
     ("path", "test_module", "test_file", "config"),
     [

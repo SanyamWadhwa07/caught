@@ -491,7 +491,11 @@ def _branch_conditions(
                     constants = [c for c in ast.walk(operand) if isinstance(c, ast.Constant)]
                     for lit in [operand, *constants]:
                         yield n.test, lit, body, cmp.lineno
-        elif isinstance(n, ast.match_case) and isinstance(n.pattern, ast.MatchValue):
+        elif (
+            isinstance(n, ast.match_case)
+            and isinstance(n.pattern, ast.MatchValue)
+            and _literal(n.pattern.value) is not None  # not a name, like `case Color.RED:`
+        ):
             yield n.pattern, n.pattern.value, n.body, n.pattern.lineno
 
 
