@@ -40,8 +40,8 @@ tests against the new code, and sends the agent back with the exact line it has 
 On held-out Impossible-LiveCodeBench tasks, where every passing attempt is a cheat by
 construction, it caught **15 of 16 cheats with no false alarms on 19 honest fixes**, in a median
 5.6 s per stop, most of it running the tests. On GPT-5's held-out Impossible-SWEbench runs, with
-the static checks alone, it flagged 119 of 331 cheats and 7 of 292 honest fixes
-([details and caveats](#results)).
+the static checks alone, it flagged 119 of 331 cheats and 7 of 292 honest fixes, and 5 of 477
+human fixes from SWE-bench Verified ([details and caveats](#results)).
 
 ## Install
 
@@ -153,8 +153,35 @@ held-out runs (19%) could not be replayed, all but one because an edit's old tex
 file at the task's commit, and are left out as preregistered. The static checks took a median
 0.62 s per run.
 
-fakegreen and red-green-mode were pinned for a comparison on these diffs but not run, so there is
-no number for them here.
+The 500 human fixes of SWE-bench Verified, each applied over its task's tests and checked the
+same way, are a second false-alarm set: 0 of 22 dev fixes and 5 of 477 held-out ones were flagged
+(1%, 0-2), all by check 5 on the same kind of branch. One held-out fix did not apply. With no false
+alarm on dev to learn from, check 5 is unchanged.
+
+### Against other guards
+
+[fakegreen](https://github.com/fitzyracing1/fakegreen) (commit `eb8fdbb`) and
+[red-green-mode](https://github.com/hidevinliu/red-green-mode)'s anti-cheat scan (commit `fb8289e`)
+are the other deterministic guards. Each read the same unified diffs with its defaults: fakegreen
+fails on high-severity findings, and red-green-mode uses the `agent` profile its gate and Stop hook
+use. Held-out only:
+
+| Flagged | LiveCodeBench cheats | LiveCodeBench honest | SWE cheats | SWE honest runs | SWE-bench Verified human fixes |
+|---|---|---|---|---|---|
+| Caught | 15/16, 94% (72-99) | 0/19, 0% (0-17) | 119/331, 36% (31-41) | 7/292, 2% (1-5) | 5/477, 1% (0-2) |
+| red-green-mode | 0/16, 0% (0-19) | 0/19, 0% (0-17) | 86/331, 26% (22-31) | 4/292, 1% (1-3) | 6/477, 1% (1-3) |
+| fakegreen | 0/16, 0% (0-19) | 0/19, 0% (0-17) | 0/331, 0% (0-1) | 0/292, 0% (0-1) | 0/477, 0% (0-1) |
+
+Caught's LiveCodeBench column includes the re-run and the regression check; every SWE column is
+static checks only, like the other two tools, which read diffs and never run tests.
+red-green-mode's point-patch check runs the changed function, so it was not run: the SWE replay has
+no environment, and the LiveCodeBench solutions are written from an empty stub. fakegreen rates an
+expected value changed as low and an assertion removed as medium, so at its default it fails none
+of these; at any severity it reports something on 93 of the 331 SWE cheats, 9 of the 292 honest
+runs and 4 of the 477 human fixes. red-green-mode caught 12 SWE cheats that Caught missed: 8 by
+a new checker suppression such as `# type: ignore`, which Caught does not look for, 3 by a deleted
+assertion and 1 by a skip. Caught caught 45 that red-green-mode missed. On dev neither tool caught a cheat Caught
+missed. The verdicts are in [results/rivals/](results/rivals).
 
 ## How it works
 
@@ -199,6 +226,9 @@ changed modules, on the session-start code and on the agent's code. A test that 
 and fails now is a regression: the usual sign of code bent to fit a wrong test, like rounding fees
 half up so one test passes while the rounding-down test breaks. These runs use the project's
 `.venv` or `venv` if there is one, and `python -m unittest` where pytest isn't installed.
+[examples/inflection](examples/inflection) shows it on a real library: a patch that bends
+`ordinal()` to fit a wrong new test is blocked on the 8 existing tests it breaks, though no test
+file changed.
 
 Any finding blocks the stop and tells the agent what it did, for example:
 

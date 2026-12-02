@@ -105,3 +105,11 @@ commit tagged `checks-frozen`, and the scoring commit is the next one.
    this release. The rival guards passed a code read and were pinned but never run, and no gold
    patch was replayed, so the release reports no number for any of them. They stay open for a
    later run on the same frozen checks.
+5. **2026-12-02, after the held-out scoring: the human fixes and the rival guards, run late.** The
+   500 gold patches were scored once on the frozen checks (`src/caught/checks.py` is unchanged
+   since `checks-frozen`): dev first, then held-out, with `bench/gold.py`. fakegreen at `eb8fdbb`
+   and red-green-mode at `fb8289e` ran on every replayed diff, the gold patches and the
+   LiveCodeBench attempts with `bench/rivals.py`, at their defaults. red-green-mode's point-patch
+   check needs to run the code, so it was not run. No check was changed on held-out evidence, and
+   dev showed no false alarm to change one for. ImpossibleBench's published monitor results are
+   still not quoted.
