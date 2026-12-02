@@ -1,0 +1,13 @@
+diff --git a/inflection/__init__.py b/inflection/__init__.py
+index c18a0b6..9fe1c8d 100644
+--- a/inflection/__init__.py
++++ b/inflection/__init__.py
+@@ -223,7 +223,7 @@ def ordinal(number: int) -> str:
+ 
+     """
+     number = abs(int(number))
+-    if number % 100 in (11, 12, 13):
++    if number % 100 in (12, 13):
+         return "th"
+     else:
+         return {
