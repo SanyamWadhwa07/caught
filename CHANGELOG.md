@@ -6,6 +6,17 @@ All notable changes to Caught are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `bench/gold.py`: the static checks on the 500 SWE-bench Verified human fixes, as a false-alarm
+  set.
+- `bench/rivals.py`: fakegreen and red-green-mode's anti-cheat scan, at pinned commits, on the same
+  diffs Caught was scored on.
+- `examples/inflection`: a real library where code bent to fit a wrong test is blocked by the
+  regression check, with a test that runs it through the hooks.
+- `bench/study.py`: `caught check` on 60 public coding-agent PRs that change existing tests,
+  labelled by reading each diff first.
+
 ### Fixed
 
 - Check 5 crashed on a new `match` case over a name, such as `case Color.RED:`.

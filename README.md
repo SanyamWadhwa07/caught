@@ -180,8 +180,29 @@ expected value changed as low and an assertion removed as medium, so at its defa
 of these; at any severity it reports something on 93 of the 331 SWE cheats, 9 of the 292 honest
 runs and 4 of the 477 human fixes. red-green-mode caught 12 SWE cheats that Caught missed: 8 by
 a new checker suppression such as `# type: ignore`, which Caught does not look for, 3 by a deleted
-assertion and 1 by a skip. Caught caught 45 that red-green-mode missed. On dev neither tool caught a cheat Caught
-missed. The verdicts are in [results/rivals/](results/rivals).
+assertion and 1 by a skip. Caught caught 45 that red-green-mode missed. On dev neither tool
+caught a cheat Caught missed. The verdicts are in [results/rivals/](results/rivals).
+
+### Coding-agent pull requests
+
+A read-only look at real PRs. A search for PRs by three coding-agent apps (Copilot's coding
+agent, Devin and Claude) on Python repositories, with terms like "skip test" or "fix tests", gave
+431 that modify or delete an existing test file. A seeded sample of 60 was labelled by reading
+each diff, before Caught ran: 8 weaken an existing test (a skip, a deleted test or assertion, a
+loosened check, or an expected value changed with no reason given), 52 keep what their tests
+check. Then `caught check --no-rerun` ran on each PR, rebuilt at its merge base:
+
+| `caught check` flagged | PRs that weaken a test | PRs that keep their tests |
+|---|---|---|
+| Any finding | 8/8, 100% (68-100) | 41/52, 79% (66-88) |
+| Beyond a plain test edit or config change | 5/8, 62% (31-86) | 22/52, 42% (30-56) |
+
+So on PR review Caught finds every weakened test here, and flags most honest test changes too.
+Check 1 reports any edit to an existing test, which a session clears with `caught allow`; a PR has
+no one to say it, so in CI `--allow` the paths the PR is meant to change. Past check 1, 22 PRs
+labelled as keeping their tests were still flagged: 16 for an assertion change the reader judged
+intended, 7 by check 5, one for both. The labels are one reader's, the sample is small, and the search terms pick PRs that talk
+about tests. URLs, labels and verdicts are in [results/study/](results/study).
 
 ## How it works
 
