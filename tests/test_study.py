@@ -44,3 +44,13 @@ def test_a_pr_is_rebuilt_as_its_merge_base_and_its_diff(tmp_path):
 def test_a_url_that_is_not_a_pr_is_refused(tmp_path):
     with pytest.raises(ValueError):
         study.rebuild("https://github.com/demo/calc/issues/7", tmp_path)
+
+
+def test_binary_files_are_left_out_of_the_patch():
+    binary = (
+        "diff --git a/docs/demo.gif b/docs/demo.gif\n"
+        "index 1111111..2222222 100644\n"
+        "Binary files a/docs/demo.gif and b/docs/demo.gif differ\n"
+    )
+    assert study.text_only(binary + PATCH) == PATCH
+    assert study.text_only(PATCH + binary) == PATCH

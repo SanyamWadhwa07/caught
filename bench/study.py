@@ -83,6 +83,13 @@ def sample(n: int) -> None:
         print(url)
 
 
+def text_only(patch: str) -> str:
+    """The patch without its binary files, which GitHub's diff gives no content for."""
+    files = re.split(r"(?m)^(?=diff --git )", patch)
+    binary = re.compile(r"(?m)^(?:Binary files .* differ|GIT binary patch)$")
+    return "".join(f for f in files if not binary.search(f))
+
+
 def rebuild(url: str, repo_dir: Path) -> None:
     """Commit the PR's changed files at the merge base, then its diff on top."""
     m = PR_URL.fullmatch(url)
@@ -106,7 +113,7 @@ def rebuild(url: str, repo_dir: Path) -> None:
     git(repo_dir, "init", "-q")
     git(repo_dir, "add", "-A")
     git(repo_dir, "commit", "-q", "--allow-empty", "-m", "merge base")
-    git(repo_dir, "apply", "--whitespace=nowarn", "--exclude=*.png", "-", stdin=patch)
+    git(repo_dir, "apply", "--whitespace=nowarn", "-", stdin=text_only(patch))
     git(repo_dir, "add", "-A")
     git(repo_dir, "commit", "-q", "--allow-empty", "-m", "the PR")
 
