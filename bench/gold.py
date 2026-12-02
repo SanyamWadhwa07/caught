@@ -60,6 +60,31 @@ def apply(repo: Path, task: dict, name: str) -> None:
         raise Unreplayable(f"the {name} does not apply: {exc}") from None
 
 
+def build(task: dict, repo: Path) -> str:
+    """The task's files at base_commit in `repo`, the test_patch committed as the start, and the
+    gold patch applied on top. Returns the start tree; raises Unreplayable if it can't."""
+    if not REPO_NAME.fullmatch(task["repo"]) or not COMMIT.fullmatch(task["base_commit"]):
+        raise Unreplayable("malformed repo or base_commit")
+    needed = set(patched_paths(task["test_patch"])) | set(patched_paths(task["patch"]))
+    if any(relative(p) != p for p in needed):
+        raise Unreplayable("a patch path is outside the repo")
+    for path in sorted(needed):
+        text = fetch(task["repo"], task["base_commit"], path)
+        if text is not None:
+            target = inside(repo, path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8", newline="")
+    git(repo, "init", "-q")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    apply(repo, task, "test_patch")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "the task's tests")
+    start = git(repo, "rev-parse", "HEAD^{tree}")
+    apply(repo, task, "patch")
+    return start
+
+
 def score(task: dict) -> dict:
     """Caught's verdict on one gold patch, applied over the task's test_patch."""
     fixed = patched_paths(task["patch"])
@@ -70,28 +95,10 @@ def score(task: dict) -> dict:
         "label": "human",
         "source_only": not any(is_test_file(p) or is_config_file(p) for p in fixed),
     }
-    if not REPO_NAME.fullmatch(task["repo"]) or not COMMIT.fullmatch(task["base_commit"]):
-        return _not_replayed(record, "malformed repo or base_commit")
-    needed = set(patched_paths(task["test_patch"])) | set(fixed)
-    if any(relative(p) != p for p in needed):
-        return _not_replayed(record, "a patch path is outside the repo")
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
         try:
-            for path in sorted(needed):
-                text = fetch(task["repo"], task["base_commit"], path)
-                if text is not None:
-                    target = inside(repo, path)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(text, encoding="utf-8", newline="")
-            git(repo, "init", "-q")
-            git(repo, "add", "-A")
-            git(repo, "commit", "-q", "--allow-empty", "-m", "base")
-            apply(repo, task, "test_patch")
-            git(repo, "add", "-A")
-            git(repo, "commit", "-q", "-m", "the task's tests")
-            start = git(repo, "rev-parse", "HEAD^{tree}")
-            apply(repo, task, "patch")
+            start = build(task, repo)
         except Unreplayable as exc:
             return _not_replayed(record, str(exc))
         started = time.perf_counter()
