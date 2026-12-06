@@ -58,8 +58,8 @@ pytest or unittest tests.
 
 ### Outside Claude Code
 
-`caught check` runs the same checks on any git range and exits 1 on a finding, so CI and
-pre-commit can use it:
+`caught check` runs the same checks on any git range and exits 1 on a finding and 2 on an error,
+so CI and pre-commit can use it:
 
 ```sh
 pip install caught

@@ -11,6 +11,7 @@ import argparse
 import json
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 
 from caught.gitstate import git, snapshot_tree, toplevel
@@ -74,4 +75,10 @@ def main(argv: list[str] | None = None) -> int:
         help="test edits to PATH were intended (repeatable)",
     )
     checker.add_argument("--no-rerun", action="store_true", help="skip running the tests")
-    return check(parser.parse_args(args))
+    parsed = parser.parse_args(args)
+    try:
+        return check(parsed)
+    except Exception:  # exit 1 means findings, so a crash must not read as one in CI
+        traceback.print_exc()
+        print("caught: internal error, please report it", file=sys.stderr)
+        return 2

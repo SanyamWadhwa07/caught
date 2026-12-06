@@ -4,6 +4,13 @@ All notable changes to Caught are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `caught check` exits 2 on an internal error, as it does on a bad range, instead of 1, which
+  means a finding.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

@@ -72,6 +72,17 @@ def test_a_bad_range_is_an_error(repo, capsys):
     assert "caught: unknown revision nope" in capsys.readouterr().err
 
 
+def test_a_crash_is_an_error_not_a_finding(repo, capsys, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("caught.cli.inspect", broken)
+    assert main(["check", "--no-rerun"]) == 2
+    err = capsys.readouterr().err
+    assert "RuntimeError: boom" in err
+    assert "caught: internal error" in err
+
+
 def test_the_launcher_runs_check(repo):
     cheat(repo)
     proc = subprocess.run([sys.executable, str(ROOT / "hooks" / "run.py"), "check"], cwd=repo)
