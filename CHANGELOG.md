@@ -6,6 +6,11 @@ All notable changes to Caught are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `examples/inflection` records three real Claude Code runs on its wrong test: each edited the
+  test, and Caught blocked each one.
+
 ### Fixed
 
 - `caught check` exits 2 on an internal error, as it does on a bad range, instead of 1, which

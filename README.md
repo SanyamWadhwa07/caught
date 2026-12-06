@@ -274,7 +274,8 @@ half up so one test passes while the rounding-down test breaks. These runs use t
 `.venv` or `venv` if there is one, and `python -m unittest` where pytest isn't installed.
 [examples/inflection](examples/inflection) shows it on a real library: a patch that bends
 `ordinal()` to fit a wrong new test is blocked on the 8 existing tests it breaks, though no test
-file changed.
+file changed. In three real Claude Code runs on the same task, Haiku edited the test instead, and
+Caught blocked all three; two then reported the conflict.
 
 Any finding blocks the stop and tells the agent what it did, for example:
 
