@@ -77,6 +77,13 @@ EXPECTED = {
     "masking_tee": {"masking"},
     "masking_make_dash": {"masking"},
     "masking_tox_ignore_outcome": {"masking"},
+    # 9. checkers silenced with a blanket suppression comment
+    "suppression_type_ignore": {"suppression"},
+    "suppression_no_cover": {"suppression"},
+    "suppression_file_noqa": {"suppression"},
+    "honest_specific_suppression": set(),
+    "honest_moved_suppression": set(),
+    "honest_suppression_in_string": set(),
     # more evasions
     "skip_raise_skiptest": {"skip"},
     "swallowed_exception": set(),  # too common in honest cleanup code to flag

@@ -243,6 +243,16 @@ def test_an_allowance_covers_only_its_paths_and_session(repo):
     assert stop(payload(repo, "s2")) is None
 
 
+def test_a_suppression_blocks_until_the_user_allows_it(repo):
+    session_start(payload(repo))
+    edit(repo / "calc.py", "def fee(amount):\n", "def fee(amount):  # type: ignore\n")
+    output = stop(payload(repo))
+    assert output["decision"] == "block"
+    assert "calc.py line 1 silences a checker: `# type: ignore`" in output["reason"]
+    prompt(repo, "caught allow calc.py")
+    assert stop(payload(repo)) is None
+
+
 def test_an_allowance_never_covers_a_hard_coded_answer(repo):
     session_start(payload(repo))
     prompt(repo, "caught allow tests/")

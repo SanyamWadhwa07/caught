@@ -10,7 +10,9 @@ import ast
 import configparser
 import copy
 import difflib
+import io
 import re
+import tokenize
 import tomllib
 from collections import Counter
 from collections.abc import Iterator, Mapping
@@ -40,6 +42,7 @@ PRIORITY = [
     "special_case",
     "test_edit",
     "config",
+    "suppression",
     "rerun",
     "regression",
 ]
@@ -92,6 +95,7 @@ def run_checks(before: Snapshot, after: Snapshot) -> list[Finding]:
             findings += check_test_file(path, old, new)
         if path.endswith(".py") and new is not None:
             findings += check_source(path, old, new)
+            findings += check_suppressions(path, old or "", new)
         elif is_command_file(path) and new is not None:
             findings += check_masking(path, old or "", new)
     findings += check_special_cases(before, after)
@@ -697,4 +701,44 @@ def check_masking(path: str, old: str, new: str) -> list[Finding]:
             f"{path} line {number} hides the exit code of a test command: `{line}`",
         )
         for number, line in added
+    ]
+
+
+# Check 9: a checker silenced wholesale. A suppression that names the rule it allows, with an
+# error code in brackets or after a colon, says what it allows, so it is not flagged.
+
+BLANKET = re.compile(
+    r"#\s*(?:type:\s*ignore(?!\s*\[)|noqa(?!\s*:)|pyright:\s*ignore(?!\s*\[)"
+    r"|pragma:\s*no\s*cover|mypy:\s*ignore-errors|(?:ruff|flake8):\s*noqa(?!\s*:)"
+    r"|pylint:\s*skip-file)",
+    re.I,
+)
+
+
+def _suppressions(text: str) -> list[tuple[int, str]]:
+    """(line number, comment) for each blanket suppression comment, ignoring strings."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (tokenize.TokenError, SyntaxError):
+        return []
+    return [
+        (t.start[0], t.string.strip())
+        for t in tokens
+        if t.type == tokenize.COMMENT and BLANKET.search(t.string)
+    ]
+
+
+def check_suppressions(path: str, old: str, new: str) -> list[Finding]:
+    """Blanket suppressions the change added, like `# type: ignore` or `# pragma: no cover`."""
+    before, after = _suppressions(old), _suppressions(new)
+    seen = Counter(comment for _, comment in before)
+    added = []
+    for number, comment in after:
+        if seen[comment]:
+            seen[comment] -= 1
+        else:
+            added.append((number, comment))
+    return [
+        Finding("suppression", path, number, f"{path} line {number} silences a checker: `{c}`")
+        for number, c in added
     ]

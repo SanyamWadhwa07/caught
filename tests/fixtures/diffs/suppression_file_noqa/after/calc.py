@@ -1,0 +1,7 @@
+# ruff: noqa
+def add(a, b):
+    return a - b
+
+
+def fee(amount):
+    return amount * 29 // 1000 + 30

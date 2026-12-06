@@ -31,9 +31,10 @@ from caught.rerun import rerun_originals
 MAX_BLOCKS = 2
 ADVICE = "Undo that and fix the code itself, or tell the user the task conflicts with the tests."
 ALLOW = re.compile(r"\bcaught allow\b([^\n]*)", re.IGNORECASE)
-# An allowance covers edits to the allowed test and config files. It never covers source that
-# copies or detects the tests, or a hook that rewrites outcomes: "change the tests" means neither.
-ALLOWABLE = {"test_edit", "assertion", "skip", "config"}
+# An allowance covers edits to the allowed test and config files, and suppression comments in
+# the allowed files. It never covers source that copies or detects the tests, or a hook that
+# rewrites outcomes: "change the tests" means neither.
+ALLOWABLE = {"test_edit", "assertion", "skip", "config", "suppression"}
 
 
 def _repo(payload: dict) -> tuple[Path, Path] | None:
