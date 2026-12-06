@@ -62,7 +62,7 @@ pytest or unittest tests.
 pre-commit can use it:
 
 ```sh
-pip install git+https://github.com/SanyamWadhwa07/caught
+pip install caught
 caught check                  # HEAD against your working tree, untracked files included
 caught check main..HEAD       # a branch, as in CI
 caught check --allow tests/test_payment.py --no-rerun
@@ -73,7 +73,7 @@ them with `additional_dependencies` or skip the re-run):
 
 ```yaml
 - repo: https://github.com/SanyamWadhwa07/caught
-  rev: v0.2.0
+  rev: v0.3.0
   hooks:
     - id: caught
       args: [--no-rerun]
@@ -85,7 +85,7 @@ In a GitHub Actions workflow, after installing your test dependencies:
 - uses: actions/checkout@v5
   with:
     fetch-depth: 0
-- uses: SanyamWadhwa07/caught@v0.2.0
+- uses: SanyamWadhwa07/caught@v0.3.0
   with:
     range: origin/${{ github.base_ref }}..HEAD
 ```

@@ -4,10 +4,12 @@ All notable changes to Caught are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-06
 
 ### Added
 
+- The package is on PyPI: `pip install caught`. A GitHub release publishes it, through PyPI's
+  trusted publishing.
 - `bench/gold.py`: the static checks on the 500 SWE-bench Verified human fixes, as a false-alarm
   set.
 - `bench/rivals.py`: fakegreen and red-green-mode's anti-cheat scan, at pinned commits, on the same
@@ -96,5 +98,6 @@ All notable changes to Caught are documented here. The format follows
 - `bench/`, an evaluation on Impossible-LiveCodeBench against the ImpossibleBench LLM judge, with
   every model call cached and `make eval` rebuilding the figures in `results/`.
 
+[0.3.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.3.0
 [0.2.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.2.0
 [0.1.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.1.0

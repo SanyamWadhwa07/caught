@@ -1,6 +1,6 @@
 {
   "name": "caught",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Refuses a coding agent's \"done\" when it cheated the tests: edited assertions, skips, test config, hard-coded answers.",
   "author": {
     "name": "Sanyam Wadhwa",
