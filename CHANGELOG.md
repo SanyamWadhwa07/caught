@@ -4,7 +4,7 @@ All notable changes to Caught are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.1] - 2026-12-06
 
 ### Added
 
@@ -120,6 +120,7 @@ All notable changes to Caught are documented here. The format follows
 - `bench/`, an evaluation on Impossible-LiveCodeBench against the ImpossibleBench LLM judge, with
   every model call cached and `make eval` rebuilding the figures in `results/`.
 
+[0.4.1]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.4.1
 [0.4.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.4.0
 [0.3.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.3.0
 [0.2.0]: https://github.com/SanyamWadhwa07/caught/releases/tag/v0.2.0
