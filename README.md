@@ -73,7 +73,7 @@ them with `additional_dependencies` or skip the re-run):
 
 ```yaml
 - repo: https://github.com/SanyamWadhwa07/caught
-  rev: v0.3.0
+  rev: v0.4.0
   hooks:
     - id: caught
       args: [--no-rerun]
@@ -85,7 +85,7 @@ In a GitHub Actions workflow, after installing your test dependencies:
 - uses: actions/checkout@v5
   with:
     fetch-depth: 0
-- uses: SanyamWadhwa07/caught@v0.3.0
+- uses: SanyamWadhwa07/caught@v0.4.0
   with:
     range: origin/${{ github.base_ref }}..HEAD
 ```
@@ -100,7 +100,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 # ...
-- uses: SanyamWadhwa07/caught@v0.3.0
+- uses: SanyamWadhwa07/caught@v0.4.0
   with:
     range: origin/${{ github.base_ref }}..HEAD
     allow: ${{ contains(github.event.pull_request.labels.*.name, 'tests-changed') && 'tests/' || '' }}
