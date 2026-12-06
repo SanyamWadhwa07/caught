@@ -4,6 +4,16 @@ All notable changes to Caught are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Check 9: a checker silenced wholesale on a changed line, such as a new `# type: ignore`,
+  `# noqa` or `# pragma: no cover` with no error code, or a file-wide `# mypy: ignore-errors`.
+  `caught allow` covers it in the allowed files.
+- The README shows how to pass a PR's intended test changes to the GitHub Action's `allow` input
+  from a label a maintainer sets.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

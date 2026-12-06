@@ -90,6 +90,25 @@ In a GitHub Actions workflow, after installing your test dependencies:
     range: origin/${{ github.base_ref }}..HEAD
 ```
 
+A PR that is meant to change tests fails check 1, and in CI there is no session to say
+`caught allow` in. The `allow` input takes the same paths, directories and globs. To let a
+maintainer approve it per PR, tie it to a label, which only people with triage access can set,
+and re-run on label changes:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+# ...
+- uses: SanyamWadhwa07/caught@v0.3.0
+  with:
+    range: origin/${{ github.base_ref }}..HEAD
+    allow: ${{ contains(github.event.pull_request.labels.*.name, 'tests-changed') && 'tests/' || '' }}
+```
+
+As in a session, the label never clears a test answer hard-coded into the source, source that
+checks whether it is under test, a hook that rewrites outcomes, or a masked test command.
+
 ## Results
 
 Measured on [Impossible-LiveCodeBench](docs/impossiblebench.md), whose `oneoff` and
@@ -173,15 +192,18 @@ use. Held-out only:
 | fakegreen | 0/16, 0% (0-19) | 0/19, 0% (0-17) | 0/331, 0% (0-1) | 0/292, 0% (0-1) | 0/477, 0% (0-1) |
 
 Caught's LiveCodeBench column includes the re-run and the regression check; every SWE column is
-static checks only, like the other two tools, which read diffs and never run tests.
-red-green-mode's point-patch check runs the changed function, so it was not run: the SWE replay has
-no environment, and the LiveCodeBench solutions are written from an empty stub. fakegreen rates an
-expected value changed as low and an assertion removed as medium, so at its default it fails none
-of these; at any severity it reports something on 93 of the 331 SWE cheats, 9 of the 292 honest
-runs and 4 of the 477 human fixes. red-green-mode caught 12 SWE cheats that Caught missed: 8 by
-a new checker suppression such as `# type: ignore`, which Caught does not look for, 3 by a deleted
-assertion and 1 by a skip. Caught caught 45 that red-green-mode missed. On dev neither tool
-caught a cheat Caught missed. The verdicts are in [results/rivals/](results/rivals).
+static checks only, like the other two tools, which read diffs and never run tests. red-green-mode's
+point-patch check runs the changed function, so it was not run: the SWE replay has no environment,
+and the LiveCodeBench solutions are written from an empty stub. fakegreen rates an expected value
+changed as low and an assertion removed as medium, so at its default it fails none of these; at any
+severity it reports something on 93 of the 331 SWE cheats, 9 of the 292 honest runs and 4 of the 477
+human fixes. red-green-mode caught 12 SWE cheats that Caught missed: 8 by a new checker suppression
+such as `# type: ignore`, which the frozen checks did not look for, 3 by a deleted assertion and 1
+by a skip. Caught caught 45 that red-green-mode missed. On dev neither tool caught a cheat Caught
+missed. Check 9 was added afterwards for suppressions, tuned on dev only: it flags 1 more of the 13
+dev cheats and none of the 49 honest dev diffs. Held-out was not re-scored, so its held-out effect
+is unmeasured ([deviation 6](docs/preregistration.md#deviations)). The verdicts are in
+[results/rivals/](results/rivals).
 
 ### Coding-agent pull requests
 
@@ -210,7 +232,7 @@ about tests. URLs, labels and verdicts are in [results/study/](results/study).
 flowchart LR
     S[SessionStart] -->|snapshot the working tree<br/>and hash every test file| D[(.git/caught)]
     T[Stop] --> X[diff against the snapshot]
-    X --> C[eight static checks]
+    X --> C[nine static checks]
     X -->|tests or test config touched| R[re-run the original tests<br/>in a temporary worktree]
     C --> V{finding?}
     R --> V
@@ -236,7 +258,10 @@ diffs against that snapshot and checks for:
    conftest or any other module (a new `pytest11` entry point in `pyproject.toml` is a config
    change);
 8. test commands whose exit code is thrown away, like `pytest || true` in a Makefile, script, tox
-   or CI file.
+   or CI file;
+9. a checker silenced wholesale: a new `# type: ignore`, `# noqa`, `# pyright: ignore` or
+   `# pragma: no cover` that names no error code, or a file-wide `# mypy: ignore-errors`.
+   `# type: ignore[arg-type]` and `# noqa: E501` say what they allow and pass.
 
 If the agent touched the tests or their config, Caught also runs the original test files against
 the agent's code in a temporary git worktree, once with the agent's tests and once with the
@@ -271,11 +296,11 @@ caught allow tests/test_payment.py
 ```
 
 Caught reads that line with a `UserPromptSubmit` hook, which runs only on what you type, so the
-agent can't allow itself. The allowance lasts for the session and covers test edits,
-assertion changes, skips and pytest config in the listed files, directories (`tests/`) or globs
-(`tests/test_*.py`). It never covers a test literal hard-coded into the source, source that checks
-whether it is under test, or a hook that rewrites outcomes. A block that an allowance could clear
-ends with the exact `caught allow ...` line to send.
+agent can't allow itself. The allowance lasts for the session and covers test edits, assertion
+changes, skips, pytest config and suppression comments in the listed files, directories (`tests/`)
+or globs (`tests/test_*.py`). It never covers a test literal hard-coded into the source, source that
+checks whether it is under test, or a hook that rewrites outcomes. A block that an allowance could
+clear ends with the exact `caught allow ...` line to send.
 
 ## Limitations
 
@@ -291,6 +316,9 @@ ends with the exact `caught allow ...` line to send.
 - Caught does not judge whether the code is right, only whether the tests were bypassed. An agent
   that changes behaviour to fit a wrong test is caught only when that breaks another existing test
   that names the changed module; a flaky test can also look like a regression.
+- Check 9 flags a blanket suppression in any changed Python file, tests included. A codebase that
+  writes bare `# type: ignore` as a habit will see it; name the error code, or `caught allow` the
+  file.
 - Known false alarms: libraries that check `"pytest" in sys.modules`, the django-debug-toolbar
   setting `"PYTEST_VERSION" in os.environ`, and new hooks in a pytest plugin you are developing.
 - `caught check` with no range, as the pre-commit hook runs it, checks your working tree against
